@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compact SEO 1.0.0: hoofdscherm</title>
+<link rel="stylesheet" href="../../../../../media/com_compactseo/css/help.css">
+</head>
+<body>
+<header><h1>Compact SEO 1.0.0: hoofdscherm</h1></header>
+<main>
+<p class="note">Compact SEO laat per pagina de vier belangrijkste SEO-onderdelen onder elkaar zien: paginatitel, meta-omschrijving, alias en H1. Je ziet direct wat nog niet klopt en kunt elke regel meteen verbeteren en opslaan.</p>
+
+<h2>Bovenaan</h2>
+<ul>
+<li><strong>Toon alles / Toon alles wat nog niet volledig is:</strong> met de tweede knop zie je alleen items met een waarschuwing of fout. Een item dat je net hebt verbeterd, verdwijnt na het opslaan uit deze lijst.</li>
+<li><strong>Zoeken:</strong> filtert op titel, alias, pad of tekst in de velden.</li>
+<li><strong>Rode getallen bij de tabbladen:</strong> het aantal items dat nog niet volledig is.</li>
+<li><strong>Compact SEO v1.0.0:</strong> de geïnstalleerde versie.</li>
+</ul>
+
+<h2>Aantal per pagina</h2>
+<p>Rechtsboven, naast het zoekveld, kies je hoeveel items je per pagina ziet (5 tot 500, of Alle). Compact SEO onthoudt die keuze per tabblad in deze browser. Onder de lijst staan de paginanummers. Filter en zoeken gelden voor de hele lijst; daarna wordt het resultaat over pagina's verdeeld en begin je weer op pagina 1. De rode tellers op de tabbladen tellen altijd alle onvolledige items, niet alleen die op de huidige pagina.</p>
+
+<h2>Een regel lezen</h2>
+<ul>
+<li><strong>Teller (bijv. 48/60):</strong> het aantal tekens en het maximum. Groen is goed, oranje is te kort, rood is te lang. Bij een volle regel wordt de teller vet.</li>
+<li><strong>Statusicoon:</strong> groen vinkje = in orde, oranje driehoek = verbeterpunt, rood uitroepteken = fout.</li>
+<li><strong>Grijze tekst onder een regel:</strong> uitleg, bijvoorbeeld welke titel Joomla gebruikt als het veld leeg is.</li>
+<li><strong>Opslaan-knop:</strong> wordt actief zodra je iets wijzigt (de regel kleurt geel). Klik erop of druk op Enter. Opslaan gaat via Joomla zelf: rechten, uitchecken en versiegeschiedenis blijven gewoon werken. Een foutmelding van Joomla blijft rood bij de regel staan.</li>
+<li><strong>Negeren:</strong> bij een waarschuwing of fout staat de knop <em>Negeren</em>. Gebruik die als je bewust van de regel afwijkt, bijvoorbeeld geen H1 op de startpagina. De controle telt dan niet meer mee voor "niet volledig" en het icoon wordt een doorgestreept oog. Met <em>Niet meer negeren</em> zet je de controle weer aan. Een H1 is geen harde eis van Google, maar wel een duidelijke hulp voor bezoekers en zoekmachines.</li>
+<li><strong>Bekijk artikel / Bekijk pagina:</strong> opent de pagina op de website in een nieuw tabblad. <strong>Bewerken</strong> opent het gewone bewerkscherm.</li>
+<li><strong>AI-voorstel:</strong> staat er een Gemini-sleutel in Opties, dan vult deze knop bij paginatitel of meta-omschrijving een tekst in die Google Gemini op basis van de pagina schrijft, binnen de ingestelde lengte. Er wordt niets opgeslagen: lees het voorstel, verbeter het waar nodig en klik daarna op Opslaan. De knop <em>Voorstel</em> (zonder AI) neemt gewoon de eerste zinnen van het artikel.</li>
+</ul>
+
+<h2>Menu-items</h2>
+<ul>
+<li><strong>Paginatitel:</strong> de browserpaginatitel uit het tabblad Paginaweergave. Leeg = Joomla gebruikt de menutitel.</li>
+<li><strong>Meta-omschrijving:</strong> uit het tabblad Metadata. Bij menu-items die naar één artikel wijzen, vult de knop <em>Voorstel</em> de eerste zinnen van dat artikel in (geen AI; altijd zelf nalezen).</li>
+<li><strong>Alias:</strong> het stukje URL. Kort, kleine letters, koppeltekens, geen jaartallen. Langer dan het aangeraden maximum geeft een oranje waarschuwing: korter is beter, maar niet verplicht. <em>Stopwoorden</em> (korte woorden als de, het, een, en, van) zijn alleen een tip: ze maken een alias langer zonder iets toe te voegen, maar Google heeft er geen moeite mee. De status blijft er groen bij; weglaten mag, hoeft niet. De lijst stelt u in bij Opties. Na een wijziging: maak een 301-omleiding van de oude URL in Omleidingen.</li>
+<li><strong>H1:</strong> met de keuzelijst zet je Paginakop tonen aan of uit. Staat hij aan, dan is de paginakop de H1. Staat hij uit, dan is de H1 de titel van het gekoppelde artikel of de categorie, zoals de standaardtemplate dat doet. Pagina's zonder H1 (bijv. Uitgelichte artikelen) krijgen een waarschuwing (oranje), geen fout.</li>
+</ul>
+
+<h2>Artikelen</h2>
+<ul>
+<li><strong>Paginatitel:</strong> de browserpaginatitel uit het tabblad Opties van het artikel. Heeft het artikel een eigen menu-item, dan bepaalt dat menu-item de titel (label <em>Eigen menu-item</em>).</li>
+<li><strong>Meta-omschrijving</strong> met knop <em>Voorstel</em>, <strong>alias</strong> en <strong>H1</strong> (de artikeltitel). Een extra &lt;h1&gt; in de artikeltekst geeft een waarschuwing.</li>
+</ul>
+
+<h2>Waarom een H1?</h2>
+<p>Google eist geen H1 en ook niet precies één. Toch telt de H1 mee in Compact SEO, als <em>aanbeveling</em>: de H1 is de zichtbare hoofdkop die bezoekers en schermlezers als eerste zien, en Google gebruikt de belangrijkste kop op de pagina om het onderwerp te begrijpen en soms als titel in de zoekresultaten. Daarom is een ontbrekende of dubbele H1 een waarschuwing (oranje), geen fout. Wijk je er bewust van af, bijvoorbeeld op de startpagina, klik dan op <em>Negeren</em>.</p>
+
+<h2>Afbeeldingen</h2>
+<ul>
+<li>Alle afbeeldingen uit de map <code>images</code>, plus de intro- en volledige afbeelding van artikelen en de afbeeldingen in de artikeltekst.</li>
+<li><strong>Bestandsnaam:</strong> beschrijvend, kleine letters en koppeltekens (niet IMG_0023.jpg).</li>
+<li><strong>Grootte en breedte:</strong> boven de grens in Opties (standaard 200 KB en 2000 px) is het bestand te zwaar. Een tip noemt WebP of AVIF.</li>
+<li><strong>Alt-tekst:</strong> per plek waar de afbeelding gebruikt wordt, direct aan te passen.</li>
+<li><strong>Waar staat de afbeelding?</strong> Staat de afbeelding in één artikel, dan ziet u direct onder de bestandsnaam en het pad in welk artikel (de titel tussen aanhalingstekens) en waar: als introafbeelding, bij de volledige tekst, of als zoveelste afbeelding in de tekst. Staat ze in meer artikelen, dan staat die regel boven elk alt-veld. Rechts staan de knoppen <em>Bekijk artikel</em> en <em>Bewerk artikel</em>. Links staat dus altijd informatie en wat u kunt invullen; rechts staan de acties.</li>
+<li><strong>Alleen versiering:</strong> de schakelaar naast het alt-veld. Zet hem aan als de afbeelding niets aan de inhoud toevoegt, zoals een lijntje, rand of achtergrondfiguur. Het alt-veld wordt dan leeg en grijs, de status wordt groen en na <em>opslaan</em> krijgt de afbeelding <code>alt=""</code>: schermlezers slaan haar dan over. Zet hem weer uit en de oude tekst komt terug. Voor foto's en schermafbeeldingen laat u hem uit en vult u een alt-tekst in.</li>
+<li><strong>Miniatuur:</strong> klik op het kleine plaatje links om de afbeelding groot te bekijken, met naam, afmetingen en grootte. Sluiten kan met het kruisje, met Esc of door ernaast te klikken.</li>
+<li><strong>Naam wijzigen:</strong> met de knop rechts naast de bestandsnaam geeft u een afbeelding een nette naam (kleine letters en koppeltekens). Compact SEO stelt een naam voor en past na het wijzigen meteen alle verwijzingen aan in artikelen, categorieën, menu-items, modules, contactpersonen, tags, banners en eigen velden. Oude versies in de versiegeschiedenis wijzen nog naar de oude naam. Maak bij twijfel eerst een back-up.</li>
+<li><strong>AI-voorstel bij afbeeldingen:</strong> met een Gemini-sleutel in Opties staat bij elke alt-tekst de knop <em>AI-voorstel</em>. Gemini kijkt dan naar de afbeelding zelf en leest de tekst eromheen in het artikel, en stelt een korte, beschrijvende alt-tekst voor. In <em>Naam wijzigen</em> stelt dezelfde knop een bestandsnaam voor (kleine letters en koppeltekens). Grote afbeeldingen worden eerst verkleind; bij een SVG gaat de broncode mee. Niets wordt vanzelf opgeslagen of hernoemd. Een afbeelding op een andere website gaat niet mee: daar baseert Gemini de alt-tekst op de bestandsnaam en de tekst rond de afbeelding. De naam van zo’n afbeelding kunt u hier niet wijzigen, en Compact SEO geeft er daarom ook geen advies over.</li>
+<li><strong>Systeemafbeeldingen:</strong> afbeeldingen van extensies zoals Community Builder (map <code>comprofiler</code>) en de voorbeeldafbeeldingen van Joomla zelf, die in geen enkel artikel staan, zijn standaard verborgen en tellen niet mee. Met de schakelaar <em>Systeemafbeeldingen tonen</em> boven de lijst ziet u ze toch; ze krijgen dan de melding “Systeemafbeelding” en Naam wijzigen staat uit, zodat de extensie blijft werken. Compact SEO kijkt daarvoor ook welke extensies er geïnstalleerd zijn: een submap met dezelfde naam (zoals <code>images/icagenda</code> voor iCagenda) telt automatisch mee. Joomla’s eigen extensies niet, dus <code>images/banners</code> blijft zichtbaar. Extra mappen zet u in Opties › Mappen met systeemafbeeldingen; het automatisch herkennen kunt u daar ook uitzetten.</li>
+<li><strong>WebP/AVIF-tip:</strong> verschijnt pas vanaf de grootte die in Opties staat (standaard 500 KB).</li>
+<li><strong>Omleiding (301) na naam wijzigen:</strong> het oude adres van de afbeelding stuurt bezoekers en Google automatisch door naar de nieuwe naam. Afbeeldingen worden door de webserver zelf geleverd, niet door Joomla; daarom zet Compact SEO deze omleidingen niet in Systeem › Omleidingen, maar bovenaan het bestand <code>.htaccess</code>, tussen de regels <code># BEGIN Compact SEO</code> en <code># END Compact SEO</code>. Hernoemt u een afbeelding later nog eens, dan wordt de oude omleiding bijgewerkt (geen ketens). Uit te zetten in Opties. Werkt op Apache/LiteSpeed met een <code>.htaccess</code>; op nginx wordt geen omleiding gemaakt.</li>
+<li><strong>Akeeba Admin Tools:</strong> gebruikt u de .htaccess Maker van Admin Tools, dan schrijft die bij elke keer opslaan een volledig nieuwe <code>.htaccess</code>. Compact SEO zet de omleidingen daarom ook in Admin Tools, in het veld <em>Eigen .htaccess-regels bovenaan het bestand</em>, tussen dezelfde BEGIN/END-regels. U ziet ze daar terug en ze blijven bewaard als Admin Tools een nieuwe <code>.htaccess</code> maakt. Wijzig niets tussen die regels; laat Compact SEO ze bijhouden.</li>
+<li><strong>Opruimen:</strong> wordt een hernoemde afbeelding later verwijderd, dan haalt Compact SEO de omleiding naar dat bestand vanzelf weer uit <code>.htaccess</code> (en uit Admin Tools). Dat gebeurt op de achtergrond: meteen bij verwijderen in Mediabeheer, bij het openen van Compact SEO en bij elke geplande sitemap-taak (handig na verwijderen via FTP). Ook een omleiding vanaf een adres waar weer een echt bestand staat, wordt opgeruimd.</li>
+<li><strong>Alt-tekst als zin:</strong> een alt-tekst is een gewone zin met hoofdletters en leestekens, want een schermlezer leest hem voor. Kleine letters met koppeltekens horen alleen in bestandsnamen. Lijkt een alt-tekst op een bestandsnaam (gelijk aan de bestandsnaam, één woord met koppeltekens of underscores, of eindigend op .jpg/.png), dan geeft Compact SEO een oranje waarschuwing en telt het item als nog niet volledig. Voorbeeld: niet <code>artikel-knoppenbalk</code> maar <em>Knoppenbalk boven een nieuw artikel in Joomla</em>.</li>
+</ul>
+
+<h2>Sitemap</h2>
+<ul>
+<li><strong>Sitemap maken en opslaan</strong> zet <code>sitemap.xml</code> in de root van de website, met alleen gepubliceerde, openbare pagina's zonder noindex.</li>
+<li>Daarna werkt de sitemap zichzelf bij na het opslaan van inhoud (plugin Systeem - Compact SEO). Een geplande taak is een optionele extra.</li>
+<li><strong>Sitemap-regel toevoegen aan robots.txt</strong> vertelt zoekmachines waar de sitemap staat. Dien <code>sitemap.xml</code> daarnaast één keer in bij Google Search Console.</li>
+<li><strong>Welke bestanden?</strong> Standaard maakt Compact SEO één bestand: <code>sitemap.xml</code> met alle pagina's. Staat in Opties <em>Sitemap splitsen</em> aan, of heeft de site meer dan 50.000 URL's (de grens van Google per bestand), dan wordt <code>sitemap.xml</code> een <em>index</em>: een lijstje dat verwijst naar <code>sitemap-pages.xml</code> (menu-items) en <code>sitemap-articles.xml</code> (artikelen zonder eigen menu-item). Die bestanden horen dan bij elkaar. Ga je terug naar één bestand, dan ruimt Compact SEO de deelbestanden bij de volgende keer maken vanzelf op.</li>
+<li><strong>Search Console:</strong> dien alleen <code>sitemap.xml</code> in, ook als die een index is: Google vindt de deelbestanden dan zelf. Staan er in Search Console nog oude losse sitemaps (bijv. <code>sitemap-pages.xml</code> of een sitemap van een andere extensie) die niet meer bestaan, verwijder die daar dan. Opnieuw indienen na elke wijziging is niet nodig: Google haalt de sitemap zelf regelmatig op.</li>
+<li><strong>In sitemap:</strong> met de schakelaar bij elk menu-item en artikel haalt u een pagina uit de sitemap, zonder de pagina zelf te verbergen. <code>sitemap.xml</code> wordt meteen bijgewerkt. Pagina's op noindex staan er nooit in. Een artikel met een eigen menu-item regelt u bij dat menu-item. De controles van een pagina die niet in de sitemap staat of op noindex staat, tellen niet mee bij „niet volledig”. Voor een pagina die Google niet hoeft te tonen, zoals een bedanktpagina, zet u bij Robots ook „noindex, follow”.</li>
+<li><strong>Afbeeldingen:</strong> standaard zet Compact SEO bij elke pagina de adressen van de eigen afbeeldingen in de sitemap (uit te zetten in Opties). Google gebruikt daarvan alleen het adres; titel, bijschrift en licentie zijn sinds 2022 vervallen. <em>Changefreq</em> en <em>priority</em> ontbreken bewust: Google negeert die.</li>
+<li><strong>Oude ror.xml:</strong> staat er nog een <code>ror.xml</code> in de root, dan meldt het tabblad Sitemap dat en kunt u het bestand na bevestiging verwijderen. Een regel in robots.txt die ernaar verwijst wordt dan ook weggehaald. ROR wordt door geen enkele zoekmachine meer gebruikt.</li>
+</ul>
+<h2>Overstappen van RSSEO</h2>
+<p>Het tabblad <strong>SEO-import</strong> verschijnt alleen als RSSEO of Route 66 op de site staat (ook de gratis versie van Route 66). Staan ze er allebei, dan kiest u bovenaan uit welke u overneemt. RSSEO bewaart titels en omschrijvingen in een eigen tabel (<code>#__rsseo_pages</code>, per adres) en zet ze pas in de pagina terwijl die wordt opgebouwd. Joomla's eigen velden blijven leeg, dus Compact SEO leest ze niet vanzelf. Met dit tabblad neemt u ze eenmalig over:</p>
+<ul>
+<li>Alleen waarden die u in RSSEO <em>met de hand</em> hebt ingevuld worden getoond. Wat RSSEO alleen heeft "gecrawld" is wat Joomla al liet zien en hoeft niet over.</li>
+<li>Elk adres wordt gekoppeld aan het menu-item of artikel met hetzelfde adres. Adressen zonder koppeling staan onderaan, zodat u ze met de hand kunt overnemen.</li>
+<li>Standaard zijn alleen velden aangevinkt die in Joomla nog leeg zijn. Gevulde velden worden pas overschreven als u <em>Ook gevulde velden mogen worden overschreven</em> kiest en ze zelf aanvinkt.</li>
+<li><strong>Omleidingen:</strong> onderaan het tabblad staan de omleidingen uit RSSEO. Met <em>Omleidingen overzetten</em> gaan ze naar Systeem › Omleidingen van Joomla zelf. Adressen die daar al staan worden overgeslagen. Patronen met <code>{*}</code> of <code>{?}</code> kan Joomla niet lezen; die zet u met de hand over. Zorg dat de plugin <em>Systeem - Omleiding</em> aanstaat: Compact SEO waarschuwt als dat niet zo is.</li>
+<li>Elke overname is een gewone opslag: er komt een versie bij, die u in het menu-item of artikel kunt terugzetten.</li>
+</ul>
+<p>Zolang RSSEO aan staat, overschrijft het tijdens het tonen nog steeds de titel en omschrijving. Neem dus eerst alles over, zet de omleidingen uit RSSEO over naar <em>Systeem › Omleidingen</em> en schakel RSSEO daarna uit.</p>
+<h2>Overstappen van Route 66</h2>
+<p>Route 66 bewaart zelf ingevulde titels en omschrijvingen in <code>#__route66_metadata</code>: per artikel of categorie (ingevuld in het bewerkscherm) of per gecrawlde pagina. Compact SEO koppelt ze aan het artikel, of aan het menu-item dat precies die categorie of dat artikel toont, of anders via het adres. Route 66 heeft geen omleidingen om over te zetten. Zolang Route 66 aanstaat, zet het zijn eigen titel en omschrijving nog in de pagina.</p>
+
+<h2>Gebruiken op de website</h2>
+<p>Compact SEO kan ook aan de voorkant van de website worden gebruikt, bijvoorbeeld door redacteuren die niet in het beheer werken.</p>
+<ol>
+<li><strong>Recht geven:</strong> ga naar Opties › Rechten en zet bij de gewenste gebruikersgroep <em>Gebruiken op de website</em> op Toegestaan. Superbeheerders hebben dit recht altijd.</li>
+<li><strong>Menu-item maken:</strong> maak in een menu een nieuw menu-item. Kies bij Menu-itemtype <em>Compact SEO › Compact SEO-overzicht</em>. Zet de toegang op Geregistreerd of een eigen groep. Dan ziet een bezoeker die niet is ingelogd de link niet. Een verborgen menu is ook goed.</li>
+</ol>
+<p>Wie niet is ingelogd, krijgt eerst het inlogscherm. Wie is ingelogd maar het recht niet heeft, krijgt de melding dat de toegang niet is toegestaan. Opslaan lukt alleen bij menu-items en artikelen die de gebruiker ook in Joomla mag bewerken. Naam wijzigen en het sitemap-tabblad blijven voorbehouden aan gebruikers die Compact SEO mogen configureren (core.admin). De knoppen Bewerk openen het beheer. De pagina zelf krijgt <code>noindex, nofollow</code>, zodat zoekmachines hem niet opnemen.</p>
+</main>
+</body>
+</html>

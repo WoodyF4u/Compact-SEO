@@ -1,0 +1,251 @@
+<?php
+
+/**
+ * @package     Compact SEO
+ * @copyright   (C) 2026 Wouter (Woody F4u)
+ * @license     GNU General Public License version 2 or later
+ */
+
+namespace CompactSeo\Component\CompactSeo\Administrator\Controller;
+
+use Joomla\CMS\Language\Text;
+use Joomla\CMS\MVC\Controller\BaseController;
+use Joomla\CMS\Response\JsonResponse;
+use Joomla\CMS\Session\Session;
+
+\defined('_JEXEC') or die;
+
+/**
+ * AJAX endpoints: save one field, build the sitemap, update robots.txt.
+ * All return JSON.
+ */
+class SeoController extends BaseController
+{
+    /**
+     * Save one field of a menu item, article or image usage.
+     */
+    public function save(): void
+    {
+        $this->respond(function () {
+            $input = $this->input->post;
+            $type  = $input->getCmd('type');
+            $id    = $input->getInt('id');
+            $field = $input->getCmd('field');
+            $value = $input->get('value', '', 'raw');
+            $value = \is_string($value) ? $value : '';
+
+            /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\SaveModel $model */
+            $model = $this->getModel('Save', 'Administrator', ['ignore_request' => true]);
+
+            return match ($type) {
+                'menu'    => $model->saveMenuItem($id, $field, $value, ['show' => $input->getString('show', '')]),
+                'article' => $model->saveArticle($id, $field, $value),
+                'image'   => $model->saveImageAlt(
+                    $id,
+                    $input->getCmd('location'),
+                    $input->getInt('index'),
+                    (string) $input->get('src', '', 'raw'),
+                    $value,
+                    (bool) $input->getInt('decorative', 0)
+                ),
+                default => throw new \RuntimeException(Text::_('COM_COMPACTSEO_ERROR_UNKNOWN_FIELD')),
+            };
+        }, Text::_('COM_COMPACTSEO_SAVED'));
+    }
+
+    /**
+     * Ignore a check, or stop ignoring it.
+     */
+    public function ignore(): void
+    {
+        $this->respond(function () {
+            $input = $this->input->post;
+
+            /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\IgnoreModel $model */
+            $model = $this->getModel('Ignore', 'Administrator', ['ignore_request' => true]);
+            $model->setIgnored(
+                $input->getCmd('type'),
+                $input->getInt('id'),
+                (string) $input->get('field', '', 'string'),
+                (bool) $input->getInt('ignore', 1)
+            );
+
+            $result = ['ignored' => $model->getKeys()];
+
+            // "In sitemap" switched: bring sitemap.xml up to date straight away.
+            if ($input->get('field', '', 'string') === \CompactSeo\Component\CompactSeo\Administrator\Model\SitemapModel::EXCLUDE_FIELD) {
+                /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\SitemapModel $sitemap */
+                $sitemap = $this->getModel('Sitemap', 'Administrator', ['ignore_request' => true]);
+                $result['sitemapUpdated'] = $sitemap->regenerate();
+                $result['urls']           = $sitemap->getUrls();
+                $result['status']         = $sitemap->getStatus();
+            }
+
+            return $result;
+        }, Text::_('COM_COMPACTSEO_SAVED'));
+    }
+
+    /**
+     * Write sitemap.xml and the child sitemaps to the site root.
+     */
+    public function sitemap(): void
+    {
+        $this->respond(function () {
+            $this->requireAdmin();
+
+            /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\SitemapModel $model */
+            $model = $this->getModel('Sitemap', 'Administrator', ['ignore_request' => true]);
+
+            return ['files' => $model->generate(), 'status' => $model->getStatus()];
+        }, Text::_('COM_COMPACTSEO_SITEMAP_WRITTEN'));
+    }
+
+    /**
+     * Add the Sitemap line to robots.txt.
+     */
+    public function robots(): void
+    {
+        $this->respond(function () {
+            $this->requireAdmin();
+
+            /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\SitemapModel $model */
+            $model = $this->getModel('Sitemap', 'Administrator', ['ignore_request' => true]);
+            $model->addToRobots();
+
+            return ['status' => $model->getStatus()];
+        }, Text::_('COM_COMPACTSEO_ROBOTS_WRITTEN'));
+    }
+
+    /**
+     * Rename an image file and update all references to it.
+     */
+    public function rename(): void
+    {
+        $this->respond(function () {
+            $this->requireAdmin();
+
+            /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\RenameModel $model */
+            $model  = $this->getModel('Rename', 'Administrator', ['ignore_request' => true]);
+            $result = $model->rename((string) $this->input->post->get('path', '', 'raw'), $this->input->post->getString('name', ''));
+
+            // The sitemap lists image addresses: bring it up to date.
+            try {
+                $this->getModel('Sitemap', 'Administrator', ['ignore_request' => true])->regenerate();
+            } catch (\Throwable $e) {
+                // The rename itself succeeded; the sitemap is refreshed on the next save.
+            }
+
+            return $result;
+        }, Text::_('COM_COMPACTSEO_RENAME_DONE'));
+    }
+
+    /**
+     * Delete an old ror.xml from the site root (after the user confirmed it).
+     */
+    public function removeror(): void
+    {
+        $this->respond(function () {
+            $this->requireAdmin();
+
+            /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\SitemapModel $model */
+            $model = $this->getModel('Sitemap', 'Administrator', ['ignore_request' => true]);
+            $model->deleteRor();
+
+            return ['status' => $model->getStatus()];
+        }, Text::_('COM_COMPACTSEO_ROR_DELETED'));
+    }
+
+    /**
+     * The menu items, articles and images again, for when the user comes back from an edit screen.
+     */
+    public function lists(): void
+    {
+        $this->respond(function () {
+            /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\OverviewModel $model */
+            $model = $this->getModel('Overview', 'Administrator', ['ignore_request' => true]);
+
+            return ['menu' => $model->getMenuItems(), 'articles' => $model->getArticles(), 'images' => $model->getImages()];
+        }, '');
+    }
+
+    /**
+     * Ask Google Gemini for a page title or meta description. Nothing is saved here.
+     */
+    public function suggest(): void
+    {
+        $this->respond(function () {
+            $input = $this->input->post;
+
+            /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\AiModel $model */
+            $model = $this->getModel('Ai', 'Administrator', ['ignore_request' => true]);
+
+            $aiModel = (string) $input->get('model', '', 'string');
+
+            if ($input->getCmd('type') === 'image') {
+                return $model->suggestImage((string) $input->get('path', '', 'raw'), $input->getInt('id'), $input->getCmd('field'), $aiModel);
+            }
+
+            return $model->suggest($input->getCmd('type'), $input->getInt('id'), $input->getCmd('field'), $aiModel);
+        }, Text::_('COM_COMPACTSEO_AI_DONE'));
+    }
+
+    /**
+     * Copy chosen RSSEO redirects into Joomla's own redirects (com_redirect).
+     */
+    public function rsseoredirects(): void
+    {
+        $this->respond(function () {
+            if (!$this->app->getIdentity()->authorise('core.create', 'com_redirect')) {
+                throw new \RuntimeException(Text::_('JERROR_ALERTNOAUTHOR'));
+            }
+
+            /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\RsseoModel $model */
+            $model  = $this->getModel('Rsseo', 'Administrator', ['ignore_request' => true]);
+            $result = $model->importRedirects((array) $this->input->post->get('ids', [], 'array'));
+
+            return $result + ['redirects' => $model->getRedirects()];
+        }, Text::_('COM_COMPACTSEO_REDIRECTS_DONE'));
+    }
+
+    private function requireAdmin(): void
+    {
+        if (!$this->app->getIdentity()->authorise('core.admin', 'com_compactseo')) {
+            throw new \RuntimeException(Text::_('JERROR_ALERTNOAUTHOR'));
+        }
+    }
+
+    /**
+     * May the current user use Compact SEO here? The site part checks its own permission.
+     */
+    protected function allowed(): bool
+    {
+        return $this->app->getIdentity()->authorise('core.manage', 'com_compactseo');
+    }
+
+    /**
+     * Run a callback after the token and access checks and send the result as JSON.
+     */
+    protected function respond(callable $callback, string $message): void
+    {
+        $this->app->mimeType = 'application/json';
+        $this->app->setHeader('Content-Type', 'application/json; charset=utf-8');
+
+        try {
+            if (!Session::checkToken('post')) {
+                throw new \RuntimeException(Text::_('JINVALID_TOKEN_NOTICE'));
+            }
+
+            if (!$this->allowed()) {
+                throw new \RuntimeException(Text::_('JERROR_ALERTNOAUTHOR'));
+            }
+
+            echo new JsonResponse($callback(), $message);
+        } catch (\Throwable $e) {
+            $this->app->setHeader('status', 200, true);
+            echo new JsonResponse(null, trim(html_entity_decode(strip_tags($e->getMessage()), ENT_QUOTES | ENT_HTML5, 'UTF-8')), true);
+        }
+
+        $this->app->sendHeaders();
+        $this->app->close();
+    }
+}

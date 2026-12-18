@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="plugin" group="system" method="upgrade">
+	<name>plg_system_compactseo</name>
+	<author>Wouter (Woody F4u)</author>
+	<creationDate>2026-12-15</creationDate>
+	<copyright>(C) 2026 Wouter (Woody F4u)</copyright>
+	<license>GNU General Public License version 2 or later</license>
+	<version>0.1.0</version>
+	<description>PLG_SYSTEM_COMPACTSEO_XML_DESCRIPTION</description>
+	<namespace path="src">CompactSeo\Plugin\System\CompactSeo</namespace>
+	<files>
+		<folder plugin="compactseo">services</folder>
+		<folder>src</folder>
+		<folder>language</folder>
+	</files>
+</extension>

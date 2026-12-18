@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<config addfieldprefix="CompactSeo\Component\CompactSeo\Administrator\Field">
+	<help key="options" />
+	<fieldset name="rules_page" label="COM_COMPACTSEO_CONFIG_RULES_PAGE">
+		<field name="note_page" type="note" class="alert alert-info w-100" label="COM_COMPACTSEO_CONFIG_SOURCES" description="COM_COMPACTSEO_CONFIG_SOURCES_PAGE" />
+		<field name="site_url" type="hidden" filter="string" />
+		<field name="sitemap_generated" type="hidden" filter="integer" />
+		<field name="helpURL" type="hidden" default="components/com_compactseo/help/{language}/{keyref}.html" filter="string" />
+		<field name="title_min" type="recommended" default="15" min="1" filter="integer" label="COM_COMPACTSEO_CONFIG_TITLE_MIN" />
+		<field name="title_max" type="recommended" default="60" min="10" filter="integer" label="COM_COMPACTSEO_CONFIG_TITLE_MAX" />
+		<field name="desc_min" type="recommended" default="120" min="1" filter="integer" label="COM_COMPACTSEO_CONFIG_DESC_MIN" />
+		<field name="desc_max" type="recommended" default="155" min="50" filter="integer" label="COM_COMPACTSEO_CONFIG_DESC_MAX" />
+		<field name="alias_max" type="recommended" default="40" min="5" filter="integer" label="COM_COMPACTSEO_CONFIG_ALIAS_MAX" />
+		<field name="h1_max" type="recommended" default="70" min="10" filter="integer" label="COM_COMPACTSEO_CONFIG_H1_MAX" />
+		<field name="stopwords" type="textarea" rows="3" filter="string"
+			default="de,het,een,en,van,voor,met,op,in,aan,bij,of,te,the,a,an,and,of,for,to,in,on"
+			label="COM_COMPACTSEO_CONFIG_STOPWORDS" description="COM_COMPACTSEO_CONFIG_STOPWORDS_DESC" />
+	</fieldset>
+	<fieldset name="rules_image" label="COM_COMPACTSEO_CONFIG_RULES_IMAGE">
+		<field name="note_image" type="note" class="alert alert-info w-100" label="COM_COMPACTSEO_CONFIG_SOURCES" description="COM_COMPACTSEO_CONFIG_SOURCES_IMAGE" />
+		<field name="alt_max" type="recommended" default="125" min="20" filter="integer" label="COM_COMPACTSEO_CONFIG_ALT_MAX" />
+		<field name="image_max_kb" type="recommended" default="200" min="10" filter="integer" label="COM_COMPACTSEO_CONFIG_IMAGE_MAX_KB" />
+		<field name="image_max_width" type="recommended" default="2000" min="100" filter="integer" label="COM_COMPACTSEO_CONFIG_IMAGE_MAX_WIDTH" />
+		<field name="format_tip_kb" type="number" default="500" min="0" filter="integer" label="COM_COMPACTSEO_CONFIG_FORMAT_TIP_KB" description="COM_COMPACTSEO_CONFIG_FORMAT_TIP_KB_DESC" />
+		<field name="rename_redirect" type="radio" layout="joomla.form.field.radio.switcher" default="1" filter="integer" label="COM_COMPACTSEO_CONFIG_RENAME_REDIRECT" description="COM_COMPACTSEO_CONFIG_RENAME_REDIRECT_DESC">
+			<option value="0">JNO</option>
+			<option value="1">JYES</option>
+		</field>
+		<field name="image_folder" type="text" default="images" filter="path" label="COM_COMPACTSEO_CONFIG_IMAGE_FOLDER" />
+		<field name="system_detect" type="radio" layout="joomla.form.field.radio.switcher" default="1" label="COM_COMPACTSEO_CONFIG_SYSTEM_DETECT" description="COM_COMPACTSEO_CONFIG_SYSTEM_DETECT_DESC">
+			<option value="0">JNO</option>
+			<option value="1">JYES</option>
+		</field>
+		<field name="system_folders" type="textarea" rows="6" filter="string" default="comprofiler&#10;sampledata&#10;kunena&#10;easysocial&#10;smilies&#10;jdownloads" label="COM_COMPACTSEO_CONFIG_SYSTEM_FOLDERS" description="COM_COMPACTSEO_CONFIG_SYSTEM_FOLDERS_DESC" />
+	</fieldset>
+	<fieldset name="sitemap" label="COM_COMPACTSEO_CONFIG_SITEMAP">
+		<field name="note_sitemap" type="note" class="alert alert-info w-100" label="COM_COMPACTSEO_CONFIG_SOURCES" description="COM_COMPACTSEO_CONFIG_SOURCES_SITEMAP" />
+		<field name="sitemap_auto" type="radio" layout="joomla.form.field.radio.switcher" default="1" filter="integer" label="COM_COMPACTSEO_CONFIG_SITEMAP_AUTO" description="COM_COMPACTSEO_CONFIG_SITEMAP_AUTO_DESC">
+			<option value="0">JNO</option>
+			<option value="1">JYES</option>
+		</field>
+		<field name="sitemap_split" type="radio" layout="joomla.form.field.radio.switcher" default="0" filter="integer" label="COM_COMPACTSEO_CONFIG_SITEMAP_SPLIT" description="COM_COMPACTSEO_CONFIG_SITEMAP_SPLIT_DESC">
+			<option value="0">JNO</option>
+			<option value="1">JYES</option>
+		</field>
+		<field name="sitemap_articles" type="radio" layout="joomla.form.field.radio.switcher" default="1" filter="integer" label="COM_COMPACTSEO_CONFIG_SITEMAP_ARTICLES">
+			<option value="0">JNO</option>
+			<option value="1">JYES</option>
+		</field>
+		<field name="sitemap_images" type="radio" layout="joomla.form.field.radio.switcher" default="1" filter="integer" label="COM_COMPACTSEO_CONFIG_SITEMAP_IMAGES" description="COM_COMPACTSEO_CONFIG_SITEMAP_IMAGES_DESC">
+			<option value="0">JNO</option>
+			<option value="1">JYES</option>
+		</field>
+		<field name="sitemap_exclude_options" type="text" default="com_users,com_finder,com_search,com_config,com_mailto,com_wrapper" filter="string" label="COM_COMPACTSEO_CONFIG_SITEMAP_EXCLUDE" description="COM_COMPACTSEO_CONFIG_SITEMAP_EXCLUDE_DESC" />
+	</fieldset>
+	<fieldset name="ai" label="COM_COMPACTSEO_CONFIG_AI">
+		<field name="note_ai" type="note" class="alert alert-info w-100" label="COM_COMPACTSEO_CONFIG_AI_NOTE" description="COM_COMPACTSEO_CONFIG_AI_NOTE_DESC" />
+		<field name="gemini_key" type="password" default="" filter="string" autocomplete="off" lock="false" label="COM_COMPACTSEO_CONFIG_AI_KEY" description="COM_COMPACTSEO_CONFIG_AI_KEY_DESC" />
+		<field name="gemini_model" type="list" default="gemini-3.1-flash-lite" filter="cmd" label="COM_COMPACTSEO_CONFIG_AI_MODEL" description="COM_COMPACTSEO_CONFIG_AI_MODEL_DESC">
+			<option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite</option>
+			<option value="gemini-3.5-flash">Gemini 3.5 Flash</option>
+			<option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+		</field>
+		<field name="gemini_model_v2" type="hidden" default="1" filter="integer" />
+	</fieldset>
+	<fieldset name="permissions" label="JCONFIG_PERMISSIONS_LABEL" description="JCONFIG_PERMISSIONS_DESC">
+		<field name="rules" type="rules" label="JCONFIG_PERMISSIONS_LABEL" filter="rules" validate="rules" component="com_compactseo" section="component" />
+	</fieldset>
+</config>

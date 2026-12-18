@@ -1,0 +1,39 @@
+{
+  "$schema": "https://developer.joomla.org/schemas/json-schema/web_assets.json",
+  "name": "com_compactseo",
+  "version": "0.1.0",
+  "description": "Compact SEO assets",
+  "license": "GPL-2.0-or-later",
+  "assets": [
+    {
+      "name": "com_compactseo.admin",
+      "type": "style",
+      "uri": "com_compactseo/compactseo.css",
+      "version": "auto"
+    },
+    {
+      "name": "com_compactseo.admin",
+      "type": "script",
+      "uri": "com_compactseo/compactseo.js",
+      "dependencies": [
+        "core"
+      ],
+      "attributes": {
+        "defer": true
+      },
+      "version": "auto"
+    },
+    {
+      "name": "com_compactseo.recommended",
+      "type": "script",
+      "uri": "com_compactseo/recommended.js",
+      "dependencies": [
+        "core"
+      ],
+      "attributes": {
+        "defer": true
+      },
+      "version": "auto"
+    }
+  ]
+}

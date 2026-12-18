@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<access component="com_compactseo">
+	<section name="component">
+		<action name="core.admin" title="JACTION_ADMIN" />
+		<action name="core.options" title="JACTION_OPTIONS" />
+		<action name="core.manage" title="JACTION_MANAGE" />
+		<action name="compactseo.frontend" title="COM_COMPACTSEO_ACTION_FRONTEND" description="COM_COMPACTSEO_ACTION_FRONTEND_DESC" />
+	</section>
+</access>

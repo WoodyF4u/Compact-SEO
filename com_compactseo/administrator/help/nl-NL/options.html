@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compact SEO: opties</title>
+<link rel="stylesheet" href="../../../../../media/com_compactseo/css/help.css">
+</head>
+<body>
+<header><h1>Compact SEO: opties</h1></header>
+<main>
+<p>Met deze opties bepaal je de grenzen waarmee Compact SEO titels, omschrijvingen, aliassen, koppen en afbeeldingen beoordeelt. Laatst gecontroleerd tegen de richtlijnen van Google: 15-12-2026.</p>
+
+<h2>Regels per pagina</h2>
+<ul>
+<li><strong>Paginatitel (15–60 tekens):</strong> Google noemt geen harde grens, maar kapt af op schermbreedte; tot ongeveer 60 tekens blijft de titel meestal volledig zichtbaar. Uniek per pagina. Bron: <a href="https://developers.google.com/search/docs/appearance/title-link" target="_blank" rel="noopener">Google: titellinks</a>.</li>
+<li><strong>Meta-omschrijving (120–155 tekens):</strong> geen harde grens, wel afgekapt; dit bereik past meestal volledig. Uniek per pagina. Bron: <a href="https://developers.google.com/search/docs/appearance/snippet" target="_blank" rel="noopener">Google: snippets</a>.</li>
+<li><strong>Alias (max. 40 tekens):</strong> kort en leesbaar, kleine letters met koppeltekens, zonder jaartallen of stopwoorden. Leesbaarheidsregel, geen harde grens: Joomla en Google kennen geen maximum. Een langere alias geeft daarom een oranje waarschuwing, geen rode fout.</li>
+<li><strong>H1 (max. 70 tekens):</strong> één duidelijke kop per pagina. Leesbaarheidsregel.</li>
+</ul>
+
+<h2>Regels voor afbeeldingen</h2>
+<ul>
+<li><strong>Alt-tekst (max. 125 tekens):</strong> beschrijf kort wat er te zien is. Bron: <a href="https://developers.google.com/search/docs/appearance/google-images" target="_blank" rel="noopener">Google: afbeeldingen</a>.</li>
+<li><strong>Bestandsgrootte (max. 200 KB) en breedte (max. 2000 px):</strong> praktische grenzen voor een snelle pagina. Bron: <a href="https://developers.google.com/search/docs/appearance/core-web-vitals" target="_blank" rel="noopener">Google: Core Web Vitals</a>.</li>
+</ul>
+
+<h2>Aanbevolen waarden</h2>
+<p>Onder elk getal staat de aanbevolen waarde met de datum waarop die tegen de documentatie van Google is gecontroleerd. Compact SEO past je eigen waarden nooit zelf aan. Brengt een nieuwe versie van Compact SEO nieuwe aanbevelingen mee, dan zie je die hier als suggestie met de knop <em>Gebruik aanbevolen waarde</em>, en meldt het hoofdscherm dat er een suggestie klaarstaat.</p>
+
+<h2>Sitemap</h2>
+<ul>
+<li><strong>Sitemap splitsen:</strong> standaard staat alles in één <code>sitemap.xml</code>. Kies Ja om er een index van te maken met <code>sitemap-pages.xml</code> en <code>sitemap-articles.xml</code> (alleen zinvol voor grote sites; boven 50.000 URL's gebeurt dit vanzelf). Overbodige deelbestanden worden automatisch verwijderd.</li>
+<li><strong>Automatisch bijwerken na opslaan:</strong> de plugin <em>Systeem - Compact SEO</em> maakt de sitemap opnieuw zodra een artikel, menu-item of categorie wordt opgeslagen, (de)gepubliceerd of verwijderd. Dit werkt pas nadat je de sitemap één keer zelf hebt gemaakt.</li>
+<li><strong>Geplande taak (optioneel):</strong> Systeem › Geplande taken › Nieuw › <em>Compact SEO: sitemap bijwerken</em>. Handig als inhoud ook buiten Joomla om verandert.</li>
+<li>Google haalt de sitemap zelf regelmatig op; dien <code>sitemap.xml</code> één keer in bij Search Console. Bron: <a href="https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap" target="_blank" rel="noopener">Google: sitemap maken</a>.</li>
+<li><strong>Welke bestanden?</strong> Standaard maakt Compact SEO één bestand: <code>sitemap.xml</code> met alle pagina's. Staat in Opties <em>Sitemap splitsen</em> aan, of heeft de site meer dan 50.000 URL's (de grens van Google per bestand), dan wordt <code>sitemap.xml</code> een <em>index</em>: een lijstje dat verwijst naar <code>sitemap-pages.xml</code> (menu-items) en <code>sitemap-articles.xml</code> (artikelen zonder eigen menu-item). Die bestanden horen dan bij elkaar. Ga je terug naar één bestand, dan ruimt Compact SEO de deelbestanden bij de volgende keer maken vanzelf op.</li>
+<li><strong>Search Console:</strong> dien alleen <code>sitemap.xml</code> in, ook als die een index is: Google vindt de deelbestanden dan zelf. Staan er in Search Console nog oude losse sitemaps (bijv. <code>sitemap-pages.xml</code> of een sitemap van een andere extensie) die niet meer bestaan, verwijder die daar dan. Opnieuw indienen na elke wijziging is niet nodig: Google haalt de sitemap zelf regelmatig op.</li>
+</ul>
+<h2>AI-voorstellen</h2>
+<ul>
+<li><strong>Gemini API-sleutel:</strong> maak een gratis sleutel aan op <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>: log in met een Google-account, klik op <em>Create API key</em> en kopieer de sleutel. Plak die hier en klik op Opslaan. Daarna staat bij elke paginatitel en meta-omschrijving de knop <em>AI-voorstel</em>.</li>
+<li><strong>Kosten:</strong> met een gratis sleutel betaal je niets; Google hanteert wel een limiet per minuut en per dag. Is die op, dan meldt Compact SEO dat netjes.</li>
+<li><strong>Drukte bij Google:</strong> meldt Google dat het model overbelast is, dan probeert Compact SEO het na 2 seconden nog één keer en gaat daarna door met de andere gratis modellen (3.1 Flash-Lite, 2.5 Flash, 3.5 Flash). Onder de regel zie je ondertussen wat er gebeurt, bijvoorbeeld <em>Google is druk. Nieuwe poging 2 van 2…</em>. Komt het voorstel van een ander model, dan staat dat onder de regel. Lukt het helemaal niet, dan blijft de melding bij de regel staan tot je het veld wijzigt.</li>
+<li><strong>Privacy:</strong> alleen als je op een AI-knop klikt gaat er iets naar Google: de titel en tekst van dat item, en bij afbeeldingen ook de afbeelding zelf (verkleind tot maximaal 1024 pixels) met de tekst eromheen. Bij de gratis versie mag Google die tekst en afbeelding gebruiken om zijn producten te verbeteren; gebruik de knop dus niet voor vertrouwelijke afbeeldingen. De sleutel blijft op de server.</li>
+<li><strong>Model:</strong> standaard Gemini 3.1 Flash-Lite: snel, met de ruimste gratis limiet en het minst vaak overbelast. Gemini 3.5 Flash schrijft soms net iets betere teksten, maar is bij de gratis versie vaak te druk. Bron: <a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener">Google: Gemini-prijzen en gratis gebruik</a> (laatst gecontroleerd 16-12-2026).</li>
+</ul>
+</main>
+</body>
+</html>

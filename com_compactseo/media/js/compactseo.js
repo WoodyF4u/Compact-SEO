@@ -1,0 +1,1818 @@
+/**
+ * Compact SEO – overview, live checks and per-line saving.
+ *
+ * @copyright   (C) 2026 Wouter (Woody F4u)
+ * @license     GNU General Public License version 2 or later
+ */
+(() => {
+  'use strict';
+
+  const opts = Joomla.getOptions('com_compactseo');
+  // Links to the administrator: relative in the back end, full address on the site.
+  const ADMIN = opts.adminBase || '';
+
+  if (!opts) {
+    return;
+  }
+
+  const R = opts.rules;
+  const state = { filter: 'all', search: '', showSystem: localStorage.getItem('compactseo.showSystem') === '1' };
+  // (the import source is chosen once the helpers below exist)
+
+  /* Pagination per list tab, like Joomla's own lists: the number per page is remembered per tab. */
+  const PAGE_TABS = ['menu', 'articles', 'images'];
+  const LIMITS = [5, 10, 15, 20, 25, 30, 50, 100, 200, 500, 0];
+  const page = {};
+  const limit = {};
+  PAGE_TABS.forEach((tab) => {
+    page[tab] = 1;
+    const saved = Number(localStorage.getItem(`compactseo.limit.${tab}`));
+    limit[tab] = LIMITS.includes(saved) && localStorage.getItem(`compactseo.limit.${tab}`) !== null ? saved : 20;
+  });
+  const lists = { menu: opts.menu || [], articles: opts.articles || [], images: opts.images || [] };
+
+  /* SEO import: one tab, one or more sources (RSSEO, Route 66). opts.rsseo is the chosen source's data. */
+  const IMPORT = opts.rsseo && opts.rsseo.sources ? opts.rsseo : null;
+  function useSource(key) {
+    state.source = key;
+    opts.rsseo = IMPORT.sources[key];
+    opts.rsseo.pluginUrl = IMPORT.pluginUrl;
+    opts.rsseo.redirectsUrl = IMPORT.redirectsUrl;
+    state.rsseoChecked = null;
+    state.redirChecked = null;
+    state.rsseoResult = null;
+    state.redirResult = null;
+  }
+
+  /* ---------- helpers ---------- */
+
+  const T = (key, ...args) => {
+    let s = Joomla.Text._(`COM_COMPACTSEO_JS_${key}`, key);
+    args.forEach((v, i) => { s = s.split(`%${i + 1}`).join(v); });
+    return s;
+  };
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const len = (v) => [...String(v ?? '')].length;
+  const norm = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const LEVELS = { ok: 0, info: 0, busy: 0, ignored: 0, warn: 1, error: 2 };
+  let ignored = new Set(opts.ignored || []);
+  const worst = (issues) => issues.reduce((w, i) => (LEVELS[i.level] > LEVELS[w] ? i.level : w), 'ok');
+  const issue = (level, text) => ({ level, text });
+  const kb = (bytes) => (bytes == null ? '' : `${Math.round(bytes / 1024)} KB`);
+
+  /* ---------- checks ---------- */
+
+  const dupCount = (tab, field, value) => {
+    const n = norm(value);
+    if (!n) return 0;
+    return lists[tab].filter((it) => norm(effective(tab, it, field)) === n).length;
+  };
+
+  function effective(tab, item, field) {
+    if (field === 'page_title') return item.pageTitle || item.title;
+    if (field === 'meta_description') return item.metaDesc;
+    return '';
+  }
+
+  function checkTitle(tab, item, value) {
+    const eff = value || item.title;
+    const n = len(eff);
+    const issues = [];
+
+    if (!value) issues.push(issue('info', T('USES_FALLBACK', item.title)));
+    if (!eff.trim()) issues.push(issue('error', T('EMPTY')));
+    else if (n > R.titleMax) issues.push(issue('error', T('TOO_LONG', n - R.titleMax)));
+    else if (n < R.titleMin) issues.push(issue('warn', T('TOO_SHORT', R.titleMin)));
+    if (dupCount(tab, 'page_title', eff) > 1) issues.push(issue('error', T('DUPLICATE')));
+
+    return { count: n, max: R.titleMax, issues };
+  }
+
+  function checkDesc(tab, item, value) {
+    const n = len(value);
+    const issues = [];
+
+    if (!value.trim()) issues.push(issue('error', T('DESC_EMPTY')));
+    else if (n > R.descMax) issues.push(issue('error', T('TOO_LONG', n - R.descMax)));
+    else if (n < R.descMin) issues.push(issue('warn', T('TOO_SHORT', R.descMin)));
+    if (value.trim() && dupCount(tab, 'meta_description', value) > 1) issues.push(issue('error', T('DUPLICATE')));
+
+    return { count: n, max: R.descMax, min: R.descMin, issues };
+  }
+
+  function checkAlias(value) {
+    const n = len(value);
+    const issues = [];
+
+    if (!value) issues.push(issue('error', T('EMPTY')));
+    else {
+      if (n > R.aliasMax) issues.push(issue('warn', T('ALIAS_LONG', n - R.aliasMax)));
+      if (/[^a-z0-9-]/.test(value)) issues.push(issue('error', T('ALIAS_CHARS')));
+      if (/(^|-)(19|20)\d{2}(-|$)/.test(value)) issues.push(issue('warn', T('ALIAS_YEAR')));
+      if (/--|^-|-$/.test(value)) issues.push(issue('warn', T('ALIAS_DASHES')));
+      const stop = value.split('-').filter((w) => R.stopwords.includes(w));
+      if (stop.length) issues.push(issue('info', T('ALIAS_STOPWORDS', [...new Set(stop)].join(', '))));
+    }
+
+    return { count: n, max: R.aliasMax, soft: true, issues };
+  }
+
+  function h1Check(text, extra = []) {
+    const n = len(text);
+    const issues = [...extra];
+
+    if (!String(text || '').trim()) issues.push(issue('warn', T('NO_H1')));
+    else if (n > R.h1Max) issues.push(issue('warn', T('TOO_LONG', n - R.h1Max)));
+
+    return { count: n, max: R.h1Max, issues };
+  }
+
+  function menuH1(item, show, heading) {
+    const on = show === '' ? Number(item.globalHeading) === 1 : show === '1';
+
+    if (on) {
+      return { text: heading || item.pageTitle || item.title, extra: heading ? [] : [issue('info', T('H1_DEFAULT_HEADING'))], from: 'heading' };
+    }
+    if (item.fallbackSource === 'article') {
+      return { text: item.fallbackH1, extra: [issue('info', T('H1_FROM_ARTICLE'))], from: 'article' };
+    }
+    if (item.fallbackSource === 'category') {
+      return { text: item.fallbackH1, extra: [issue('info', T('H1_FROM_CATEGORY'))], from: 'category' };
+    }
+    if (item.fallbackSource === 'unknown') {
+      return { text: item.title, extra: [issue('warn', T('H1_UNKNOWN'))], from: 'unknown' };
+    }
+    return { text: '', extra: [issue('warn', T('H1_NONE'))], from: 'none' };
+  }
+
+  function articleH1Extra(item) {
+    const extra = [];
+    if (item.h1InText > 0) extra.push(issue('warn', T('H1_IN_TEXT', item.h1InText)));
+    if (item.menuItemId) {
+      const menu = lists.menu.find((m) => m.id === item.menuItemId);
+      if (menu) {
+        const on = menu.showHeading === '' ? Number(menu.globalHeading) === 1 : menu.showHeading === '1';
+        if (on) extra.push(issue('info', T('H1_FROM_MENU', menu.id)));
+      }
+    }
+    return extra;
+  }
+
+  function checkAlt(usage, value, decorative, fileName) {
+    const n = len(value);
+    const issues = [];
+
+    if (decorative) {
+      issues.push(issue('info', T('ALT_DECORATIVE')));
+    } else if (!value.trim()) {
+      issues.push(issue('error', T('ALT_EMPTY')));
+    } else {
+      if (n > R.altMax) issues.push(issue('warn', T('TOO_LONG', n - R.altMax)));
+      // Looks like a file name instead of a sentence: equal to the file name, "artikel-knoppenbalk", or ends in .jpg.
+      const words = (t) => norm(String(t).replace(/\.(jpe?g|png|gif|webp|avif|svg)$/i, '').replace(/[-_]+/g, ' '));
+      const isName = words(value) === words(fileName)
+        || (!/\s/.test(value.trim()) && /[-_]/.test(value))
+        || /\.(jpe?g|png|gif|webp|avif|svg)$/i.test(value.trim());
+      if (isName) issues.push(issue('warn', T('ALT_IS_FILENAME')));
+    }
+
+    return { count: n, max: R.altMax, issues };
+  }
+
+  function fileIssues(img) {
+    const issues = [];
+    const ext = (img.name.split('.').pop() || '').toLowerCase();
+    const base = img.name.replace(/\.[^.]+$/, '');
+
+    if (!img.local) {
+      issues.push(issue('info', T('IMG_EXTERNAL')));
+    } else if (!img.exists) {
+      issues.push(issue('error', T('IMG_MISSING')));
+    }
+
+    // External image, or a file of an extension (e.g. iCagenda): its name cannot or must not
+    // be changed here, so no advice about it.
+    if (img.owner) {
+      issues.push(issue('info', T('IMG_OWNER', img.owner)));
+    } else if (!img.local) {
+      // nothing
+    } else if (/^(img|dsc|dscn|dcim|pxl|mvimg|screenshot|schermafbeelding|whatsapp|image|afbeelding|foto|photo|untitled|naamloos|scan)([-_ ]?\d.*)?$/i.test(base)
+      || /^[\d\s_\-.()]+$/.test(base) || len(base) < 3) {
+      issues.push(issue('error', T('IMG_NAME_VAGUE')));
+    } else if (/[^a-z0-9-]/.test(base)) {
+      issues.push(issue('warn', T('IMG_NAME_CHARS')));
+    }
+
+    if (img.size != null && img.size > R.imageMaxKb * 1024) {
+      issues.push(issue('error', T('IMG_TOO_HEAVY', kb(img.size), R.imageMaxKb)));
+    }
+    if (img.width && img.width > R.imageMaxWidth) {
+      issues.push(issue('warn', T('IMG_TOO_WIDE', img.width, R.imageMaxWidth)));
+    }
+    if (['jpg', 'jpeg', 'png', 'gif'].includes(ext) && R.formatTipKb > 0 && img.size != null && img.size >= R.formatTipKb * 1024) {
+      issues.push(issue('info', T('IMG_FORMAT_TIP')));
+    }
+    if (!img.usages.length) {
+      issues.push(issue('info', T('IMG_UNUSED')));
+    }
+
+    return issues;
+  }
+
+  /* ---------- rendering ---------- */
+
+  const icon = (level) => ({
+    ok: '<span class="icon-check-circle text-success" aria-hidden="true"></span>',
+    info: '<span class="icon-check-circle text-success" aria-hidden="true"></span>',
+    warn: '<span class="icon-exclamation-triangle text-warning" aria-hidden="true"></span>',
+    error: '<span class="icon-exclamation-circle text-danger" aria-hidden="true"></span>',
+    ignored: '<span class="icon-eye-slash text-muted" aria-hidden="true"></span>',
+  }[level]);
+
+  // Keys being sent to the server right now: the button stays busy, also when the line is redrawn.
+  const ignoring = new Set();
+  // big: a real button in the action column (file checks of an image); otherwise a small link in the line.
+  const ignoreButton = (key, on, big = false) => {
+    const cls = big ? 'btn btn-sm btn-outline-secondary cs-ignore' : 'btn btn-link btn-sm p-0 cs-ignore';
+    const ico = big ? `<span class="${on ? 'icon-eye-slash' : 'icon-eye'}" aria-hidden="true"></span> ` : '';
+    return ignoring.has(key)
+      ? `<button type="button" class="${cls}" data-key="${esc(key)}" data-on="${on ? 1 : 0}" disabled><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> ${esc(T('IGNORE_BUSY'))}</button>`
+      : `<button type="button" class="${cls}" data-key="${esc(key)}" data-on="${on ? 1 : 0}">${ico}${esc(on ? T('IGNORE') : T('UNIGNORE'))}</button>`;
+  };
+
+  function lineKey(card, line) {
+    const tab = card.dataset.tab;
+    if (tab === 'images') {
+      const usage = lists.images[Number(card.dataset.id)].usages[Number(line.dataset.key)];
+      return `image|${usage.articleId}|alt:${usage.location}:${usage.index}`;
+    }
+    return `${tab === 'menu' ? 'menu' : 'article'}|${card.dataset.id}|${line.dataset.field}`;
+  }
+
+  /** Classic floppy disk (body, metal shutter with slider, label): clearer than the small Font Awesome icon. */
+  const SAVE_ICON = '<svg class="cs-disk" viewBox="0 0 16 16" aria-hidden="true" focusable="false">'
+    + '<path fill-rule="evenodd" d="M1 1h11.2L15 3.8V15H1z M4 2.2h7v3.6H4z M3.4 9h9.2v4.8H3.4z"/>'
+    + '<rect x="8.6" y="2.8" width="1.6" height="2.4"/>'
+    + '<rect x="4.6" y="10.4" width="6.8" height=".9"/><rect x="4.6" y="12" width="6.8" height=".9"/></svg>';
+
+  function lineHtml({ field, label, value, placeholder = '', textarea = false, extraControl = '', afterControl = '', key = '' }) {
+    const input = textarea
+      ? `<textarea class="form-control form-control-sm cs-value" rows="2" placeholder="${esc(placeholder)}">${esc(value)}</textarea>`
+      : `<input type="text" class="form-control form-control-sm cs-value" value="${esc(value)}" placeholder="${esc(placeholder)}">`;
+
+    return `
+      <div class="cs-line" data-field="${field}" data-key="${esc(key)}">
+        <label class="cs-label">${esc(label)}</label>
+        <div class="cs-control">${extraControl}${input}${afterControl}</div>
+        <span class="cs-counter"></span>
+        <span class="cs-state"></span>
+        <button type="button" class="btn btn-sm btn-outline-primary cs-save" disabled title="${esc(T('SAVE'))}" aria-label="${esc(T('SAVE'))}">
+          ${SAVE_ICON} ${esc(T('SAVE'))}
+        </button>
+        <div class="cs-msg"></div>
+      </div>`;
+  }
+
+  function badge(text, cls = 'cs-badge-plain') {
+    return `<span class="badge ${cls}">${esc(text)}</span>`;
+  }
+
+  /**
+   * "In sitemap" switch. Stored as ignore key type|id|sitemap; noindex items and articles
+   * shown through their own menu item are decided elsewhere, so the switch is locked there.
+   */
+  function sitemapSwitch(tab, item) {
+    const type = tab === 'menu' ? 'menu' : 'article';
+    const off = ignored.has(`${type}|${item.id}|sitemap`);
+    let locked = '';
+    if (/noindex/.test(item.robots || '')) locked = T('SM_LOCKED_NOINDEX');
+    else if (tab === 'articles' && item.menuItemId) locked = T('SM_LOCKED_MENU', item.menuItemId);
+    else if (tab === 'articles' && !opts.sitemap.articlesOn) locked = T('SM_LOCKED_ARTICLES');
+    const id = `cs-sm-${type}-${item.id}`;
+    return `
+      <div class="form-check form-switch cs-insitemap mb-0" ${locked ? `title="${esc(locked)}"` : ''}>
+        <input class="form-check-input cs-sitemap-toggle" type="checkbox" role="switch" id="${id}" data-type="${type}" data-id="${item.id}"
+          ${!off && !locked ? 'checked' : ''} ${locked ? 'disabled' : ''}>
+        <label class="form-check-label small" for="${id}">${esc(T('IN_SITEMAP'))}</label>
+      </div>`;
+  }
+
+  async function toggleSitemap(input) {
+    const on = input.checked;
+    input.disabled = true;
+    try {
+      const json = await post('ignore', { type: input.dataset.type, id: input.dataset.id, field: 'sitemap', ignore: on ? 0 : 1 });
+      ignored = new Set(json.data.ignored || []);
+      if (json.data.urls) opts.sitemap.urls = json.data.urls;
+      if (json.data.status) opts.sitemap.status = json.data.status;
+      renderSitemap();
+      evaluateCard(input.closest('.cs-item'));
+      cardNotice(input.closest('.cs-item'), `${on ? T('SM_INCLUDED') : T('SM_EXCLUDED')} ${json.data.sitemapUpdated ? T('SM_UPDATED') : T('SM_NOT_UPDATED')}`);
+    } catch (e) {
+      input.checked = !on;
+      cardNotice(input.closest('.cs-item'), e.message, 'danger');
+    }
+    input.disabled = false;
+  }
+
+  function actions(item, viewLabel, tab) {
+    return `
+      <div class="ms-auto cs-actions">
+        ${sitemapSwitch(tab, item)}
+        ${item.viewUrl ? `<a class="btn btn-sm btn-outline-secondary" href="${esc(item.viewUrl)}" target="_blank" rel="noopener">${esc(viewLabel)}</a>` : ''}
+        <a class="btn btn-sm btn-outline-primary" href="${esc(item.editUrl)}" target="_blank" rel="noopener">${esc(Joomla.Text._('JACTION_EDIT'))} #${item.id}</a>
+      </div>`;
+  }
+
+  /** "AI-voorstel" button: only when a Gemini key is set in the Options. */
+  function aiButton(titleKey = 'AI_TITLE') {
+    if (!opts.ai) return '';
+    return `<button type="button" class="btn btn-sm btn-outline-secondary cs-propose cs-ai" title="${esc(T(titleKey))}"><span class="icon-lightbulb" aria-hidden="true"></span> ${esc(T('AI'))}</button>`;
+  }
+
+  /** Seconds to wait before each attempt with one model: at once, then once more after 2 seconds. */
+  const AI_PAUSES = [0, 2];
+
+  const modelName = (id) => String(id).replace(/^gemini-/, 'Gemini ').replace(/-/g, ' ')
+    .replace(/\b([a-z])/g, (c) => c.toUpperCase());
+
+  const sleep = (sec) => new Promise((resolve) => { setTimeout(resolve, sec * 1000); });
+
+  /**
+   * Ask Gemini, one request per attempt, and report each step through status(text):
+   * when Google is busy, try again after a pause, then move on to the next free model.
+   * Resolves with the answer data ({ text, model, fallback }), rejects with a readable error.
+   */
+  async function runAi(fields, status) {
+    const models = Array.isArray(opts.ai) ? opts.ai : [];
+    let lastMessage = '';
+    status(T('AI_ASKING', modelName(models[0])));
+
+    for (let m = 0; m < models.length; m += 1) {
+      if (m > 0) status(T('AI_OTHER_MODEL', modelName(models[m - 1]), modelName(models[m])));
+
+      for (let a = 0; a < AI_PAUSES.length; a += 1) {
+        if (AI_PAUSES[a] > 0) {
+          status(T('AI_RETRY', a + 1, AI_PAUSES.length, modelName(models[m])));
+          await sleep(AI_PAUSES[a]);
+        }
+
+        const json = await post('suggest', { ...fields, model: models[m] });
+        const data = json.data || {};
+        if (data.status === 'ok') return { ...data, fallback: m > 0 };
+
+        lastMessage = data.message || '';
+        // Out of free quota or unknown model: another attempt with this model will not help.
+        if (data.status !== 'busy') break;
+      }
+    }
+    throw new Error(lastMessage || T('SERVER_ERROR'));
+  }
+
+  const spinner = (text) => `<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> ${esc(text)}`;
+
+  /** "AI-voorstel" next to a page title, meta description or alt text. */
+  async function aiSuggest(btn) {
+    const line = btn.closest('.cs-line');
+    const card = line.closest('.cs-item');
+    let fields;
+    if (card.dataset.tab === 'images') {
+      const img = lists.images[Number(card.dataset.id)];
+      const usage = img.usages[Number(line.dataset.key)] || {};
+      fields = { type: 'image', id: usage.articleId || 0, path: img.path, field: 'alt' };
+    } else {
+      fields = { type: card.dataset.tab === 'menu' ? 'menu' : 'article', id: card.dataset.id, field: line.dataset.field };
+    }
+    const label = btn.innerHTML;
+    const status = (text) => {
+      line.dataset.aiStatus = text;
+      evaluateCard(card);
+    };
+
+    btn.disabled = true;
+    btn.innerHTML = spinner(T('AI_BUSY'));
+    delete line.dataset.serverError;
+
+    try {
+      const data = await runAi(fields, status);
+      delete line.dataset.aiStatus;
+      const input = line.querySelector('.cs-value');
+      input.value = data.text;
+      input.focus();
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      line.dataset.notice = `${T('AI_FILLED')}${data.fallback ? ` ${T('AI_FALLBACK', modelName(data.model))}` : ''}`;
+      evaluateCard(card);
+    } catch (e) {
+      // Keep the error next to the line, like save errors, until the next edit.
+      delete line.dataset.aiStatus;
+      line.dataset.serverError = e.message;
+      evaluateCard(card);
+    } finally {
+      delete line.dataset.aiStatus;
+      btn.disabled = false;
+      btn.innerHTML = label;
+    }
+  }
+
+  /** "AI-voorstel" in the rename panel: a file name from what is in the image. */
+  async function aiRename(btn) {
+    const card = btn.closest('.cs-item');
+    const img = lists.images[Number(card.dataset.id)];
+    const msg = card.querySelector('.cs-rename-ai-msg');
+    const label = btn.innerHTML;
+    const status = (text) => { msg.className = 'cs-rename-ai-msg small mt-1 cs-issue cs-busy'; msg.textContent = text; };
+
+    btn.disabled = true;
+    btn.innerHTML = spinner(T('AI_BUSY'));
+    try {
+      const data = await runAi({ type: 'image', id: (img.usages[0] || {}).articleId || 0, path: img.path, field: 'filename' }, status);
+      const input = card.querySelector('.cs-rename-input');
+      input.value = data.text;
+      input.focus();
+      msg.className = 'cs-rename-ai-msg small mt-1 text-muted';
+      msg.textContent = `${T('AI_NAME_FILLED')}${data.fallback ? ` ${T('AI_FALLBACK', modelName(data.model))}` : ''}`;
+    } catch (e) {
+      msg.className = 'cs-rename-ai-msg small mt-1 text-danger';
+      msg.textContent = e.message;
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = label;
+    }
+  }
+
+  function proposeButton(item) {
+    if (!item.excerpt) return '';
+    return `<button type="button" class="btn btn-sm btn-outline-secondary cs-propose" title="${esc(T('PROPOSE_TITLE'))}">${esc(T('PROPOSE'))}</button>`;
+  }
+
+  /**
+   * Meta description proposal without AI: the first sentences of the text, within the limits.
+   */
+  function propose(text) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    const sentences = clean.match(/[^.!?]+[.!?]+(\s|$)|[^.!?]+$/g) || [clean];
+    let out = '';
+    for (const raw of sentences) {
+      const sentence = raw.trim();
+      const next = out ? `${out} ${sentence}` : sentence;
+      if (len(next) > R.descMax) break;
+      out = next;
+      if (len(out) >= R.descMin) break;
+    }
+    if (!out) {
+      const words = clean.split(' ');
+      out = '';
+      for (const w of words) {
+        if (len(`${out} ${w}`.trim()) > R.descMax - 1) break;
+        out = `${out} ${w}`.trim();
+      }
+      out = `${out.replace(/[,;:\-–]+$/, '')}…`;
+    }
+    return out;
+  }
+
+  function stateBadge(stateValue) {
+    if (stateValue === 1) return '';
+    if (stateValue === 2) return badge(Joomla.Text._('JARCHIVED'), 'cs-badge-muted');
+    return badge(Joomla.Text._('JUNPUBLISHED'), 'cs-badge-warn');
+  }
+
+  function renderMenu(item) {
+    const showSelect = `
+      <select class="form-select form-select-sm cs-show" aria-label="${esc(T('SHOW_HEADING'))}" title="${esc(T('SHOW_HEADING'))}">
+        <option value="" ${item.showHeading === '' ? 'selected' : ''}>${esc(T('SHOW_GLOBAL', Number(item.globalHeading) === 1 ? T('SHOW') : T('HIDE')))}</option>
+        <option value="1" ${item.showHeading === '1' ? 'selected' : ''}>${esc(T('SHOW'))}</option>
+        <option value="0" ${item.showHeading === '0' ? 'selected' : ''}>${esc(T('HIDE'))}</option>
+      </select>`;
+
+    return `
+      <div class="card cs-item" data-tab="menu" data-id="${item.id}">
+        <div class="card-header cs-head">
+          <span class="cs-item-state"></span>
+          <strong>${esc(item.title)}</strong>
+          ${item.home ? badge(T('HOME'), 'cs-badge-info') : ''}
+          ${badge(item.menu)}
+          ${badge(`${item.component}${item.view ? ` › ${item.view}` : ''}`)}
+          ${item.published ? '' : badge(Joomla.Text._('JUNPUBLISHED'), 'cs-badge-warn')}
+          ${/noindex/.test(item.robots) ? badge('noindex', 'cs-badge-dark') : ''}
+          ${item.language && item.language !== '*' ? badge(item.language) : ''}
+          ${actions(item, T('VIEW_PAGE'), 'menu')}
+        </div>
+        <div class="card-body">
+          ${lineHtml({ field: 'page_title', label: T('PAGE_TITLE'), value: item.pageTitle, placeholder: item.title, afterControl: aiButton() })}
+          ${lineHtml({ field: 'meta_description', label: T('META_DESC'), value: item.metaDesc, textarea: true, afterControl: proposeButton(item) + aiButton() })}
+          ${lineHtml({ field: 'alias', label: T('ALIAS'), value: item.alias })}
+          ${lineHtml({ field: 'h1', label: 'H1', value: item.pageHeading, placeholder: item.pageTitle || item.title, extraControl: showSelect })}
+        </div>
+      </div>`;
+  }
+
+  function renderArticle(item) {
+    return `
+      <div class="card cs-item" data-tab="articles" data-id="${item.id}">
+        <div class="card-header cs-head">
+          <span class="cs-item-state"></span>
+          <strong>${esc(item.title)}</strong>
+          ${badge(item.category || '')}
+          ${stateBadge(item.state)}
+          ${/noindex/.test(item.robots) ? badge('noindex', 'cs-badge-dark') : ''}
+          ${item.menuItemId ? badge(T('OWN_MENU_ITEM', item.menuItemId), 'cs-badge-info') : ''}
+          ${item.language && item.language !== '*' ? badge(item.language) : ''}
+          ${actions(item, T('VIEW_ARTICLE'), 'articles')}
+        </div>
+        <div class="card-body">
+          ${lineHtml({ field: 'page_title', label: T('PAGE_TITLE'), value: item.pageTitle, placeholder: item.title, afterControl: aiButton() })}
+          ${lineHtml({ field: 'meta_description', label: T('META_DESC'), value: item.metaDesc, textarea: true, afterControl: proposeButton(item) + aiButton() })}
+          ${lineHtml({ field: 'alias', label: T('ALIAS'), value: item.alias })}
+          ${lineHtml({ field: 'title', label: T('H1_TITLE'), value: item.title })}
+        </div>
+      </div>`;
+  }
+
+  const LOCATION = { intro: 'LOC_INTRO', full: 'LOC_FULL', inline: 'LOC_INLINE' };
+
+  /** Clean file name: lower case, no accents, words joined by hyphens. */
+  function slug(text) {
+    return String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '');
+  }
+
+  /** Proposal for a new name; for a meaningless name (IMG_0023) use the alt text or the article title. */
+  function proposeName(img) {
+    const base = img.name.replace(/\.[^.]+$/, '');
+    const vague = /^(img|dsc|dscn|dcim|pxl|mvimg|screenshot|schermafbeelding|whatsapp|image|afbeelding|foto|photo|untitled|naamloos|scan)([-_ ]?\d.*)?$/i.test(base) || /^[\d\s_\-.()]+$/.test(base);
+    const source = vague ? ((img.usages.find((u) => u.alt) || {}).alt || (img.usages[0] || {}).article || base) : base;
+    return slug(source) || slug(base);
+  }
+
+  /** Rename button for the actions on the right of the image header. */
+  function renameButton(img) {
+    const named = fileIssues(img).some((x) => x.text === T('IMG_NAME_CHARS') || x.text === T('IMG_NAME_VAGUE'));
+    return `<button type="button" class="btn btn-sm ${named ? 'btn-outline-primary' : 'btn-outline-secondary'} cs-rename-open"><span class="icon-pencil" aria-hidden="true"></span> ${esc(T('RENAME'))}</button>`;
+  }
+
+  /** Rename panel, full width below the header; hidden until the button is used. */
+  function renameForm(img) {
+    const ext = (img.name.split('.').pop() || '').toLowerCase();
+    return `
+      <div class="cs-rename-form d-none">
+        <label class="small d-block mb-1" for="cs-rename-${esc(img.ignoreKey)}">${esc(T('RENAME_LABEL'))}</label>
+        <div class="input-group input-group-sm cs-rename-group">
+          <input type="text" class="form-control cs-rename-input" id="cs-rename-${esc(img.ignoreKey)}" value="${esc(proposeName(img))}" spellcheck="false">
+          <span class="input-group-text">.${esc(ext)}</span>
+          ${opts.ai ? `<button type="button" class="btn btn-outline-secondary cs-rename-ai" title="${esc(T('AI_NAME_TITLE'))}"><span class="icon-lightbulb" aria-hidden="true"></span> ${esc(T('AI'))}</button>` : ''}
+          <button type="button" class="btn btn-primary cs-rename-go">${esc(T('RENAME_GO'))}</button>
+          <button type="button" class="btn btn-outline-secondary cs-rename-cancel">${esc(T('ROR_NO'))}</button>
+        </div>
+        <div class="cs-rename-ai-msg"></div>
+        <p class="small text-muted mb-0 mt-1">${esc(T('RENAME_NOTE'))}</p>
+      </div>`;
+  }
+
+  async function renameImage(card) {
+    const img = lists.images[Number(card.dataset.id)];
+    const input = card.querySelector('.cs-rename-input');
+    const name = slug(input.value);
+    input.value = name;
+    if (!name) { cardNotice(card, T('RENAME_INVALID'), 'danger'); return; }
+    const btn = card.querySelector('.cs-rename-go');
+    btn.disabled = true;
+    try {
+      const json = await post('rename', { path: img.path, name });
+      const oldPath = img.path;
+      const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
+      const oldKey = `file|0|${img.ignoreKey}`;
+      img.usages.forEach((u) => { u.src = u.src.split(oldPath).join(json.data.path).split(enc(oldPath)).join(enc(json.data.path)); });
+      img.path = json.data.path;
+      img.name = json.data.name;
+      img.url = json.data.url;
+      if (ignored.has(oldKey)) { ignored.delete(oldKey); img.ignoreKey = img.path; ignored.add(`file|0|${img.ignoreKey}`); } else { img.ignoreKey = img.path.length <= 180 ? img.path : img.ignoreKey; }
+      renderTab('images');
+      // Short when all went well; only a missing or failed redirect gets an extra line.
+      const note = { no_htaccess: 'RENAME_REDIRECT_NONE', failed: 'RENAME_REDIRECT_FAILED' }[json.data.redirect];
+      cardNotice(document.querySelector(`[data-list="images"] .cs-item[data-id="${card.dataset.id}"]`) || card,
+        `${T('RENAMED', json.data.name)}${note ? ` ${T(note)}` : ''}`, note ? 'warning' : 'success');
+    } catch (e) {
+      btn.disabled = false;
+      cardNotice(card, e.message, 'danger');
+    }
+  }
+
+  function usageWhere(u) {
+    return u.location === 'inline' ? T('USED_INLINE', u.index + 1) : T(u.location === 'intro' ? 'USED_INTRO' : 'USED_FULL');
+  }
+
+  function usageButtons(u) {
+    const article = findItem('articles', Number(u.articleId));
+    return `${article && article.viewUrl ? `<a class="btn btn-sm btn-outline-secondary" href="${esc(article.viewUrl)}" target="_blank" rel="noopener">${esc(T('VIEW_ARTICLE'))}</a>` : ''}
+      <a class="btn btn-sm btn-outline-primary" href="${esc(ADMIN)}index.php?option=com_content&amp;task=article.edit&amp;id=${Number(u.articleId)}" target="_blank" rel="noopener">${esc(T('EDIT_ARTICLE'))}</a>`;
+  }
+
+  function usageText(u, where) {
+    return `${esc(T('USED_IN'))} “${esc(u.article)}” – ${esc(where)}`;
+  }
+
+  function usageLine(u, where) {
+    return `<div class="cs-usage"><div class="cs-usage-info small">${usageText(u, where)}</div><div class="cs-actions">${usageButtons(u)}</div></div>`;
+  }
+
+  function renderImage(img, i) {
+    const meta = [img.size != null ? kb(img.size) : '', img.width ? `${img.width}×${img.height}px` : ''].filter(Boolean).join(' · ');
+    const usages = img.usages.map((u, k) => {
+      const decoId = `cs-deco-${i}-${k}`;
+      const decorative = `
+        <div class="form-check form-switch cs-deco mb-0" title="${esc(T('DECORATIVE_TIP'))}">
+          <input class="form-check-input cs-decorative" type="checkbox" role="switch" id="${decoId}" ${u.decorative ? 'checked' : ''}>
+          <label class="form-check-label small" for="${decoId}">${esc(T('DECORATIVE'))}</label>
+        </div>`;
+      const where = usageWhere(u);
+      // One use: its article line sits in the header, under the path. More uses: one line above each alt field.
+      const context = img.usages.length === 1 ? '' : usageLine(u, where);
+      return context + lineHtml({ field: 'alt', label: T('ALT_TEXT'), value: u.alt, key: String(k), extraControl: decorative,
+        afterControl: (img.local && img.exists) || !img.local ? aiButton(img.local ? 'AI_ALT_TITLE' : 'AI_ALT_TITLE_EXTERNAL') : '' });
+    }).join('');
+
+    return `
+      <div class="card cs-item" data-tab="images" data-id="${i}">
+        <div class="card-header cs-head">
+          <span class="cs-item-state"></span>
+          ${img.exists || !img.local
+    ? `<button type="button" class="cs-thumb-btn" title="${esc(T('PREVIEW'))}" aria-label="${esc(T('PREVIEW'))}: ${esc(img.name)}">
+            <img class="cs-thumb" src="${esc(img.url)}" alt="" loading="lazy"><span class="cs-thumb-zoom icon-search" aria-hidden="true"></span></button>`
+    : '<span class="cs-thumb cs-thumb-missing icon-image" aria-hidden="true"></span>'}
+          <div class="cs-file">
+            <strong>${esc(img.name)}</strong>
+            <div class="small text-muted">${esc(img.path)}${meta ? ` · ${esc(meta)}` : ''}</div>
+            ${img.usages.length === 1 ? `<div class="cs-usage-info small">${usageText(img.usages[0], usageWhere(img.usages[0]))}</div>` : ''}
+            <ul class="cs-file-issues small mb-0"></ul>
+          </div>
+          <div class="ms-auto cs-actions">
+            <div class="cs-file-actions">
+              ${img.local && img.exists && !img.owner && opts.sitemap.canAdmin ? renameButton(img) : ''}
+              <span class="cs-file-ignore"></span>
+            </div>
+            ${img.usages.length === 1 ? usageButtons(img.usages[0]) : ''}
+          </div>
+        </div>
+        ${img.local && img.exists && !img.owner && opts.sitemap.canAdmin ? `<div class="cs-rename-panel">${renameForm(img)}</div>` : ''}
+        ${usages ? `<div class="card-body">${usages}</div>` : ''}
+      </div>`;
+  }
+
+  /** Large preview of an image in a pop-up in the middle of the screen (native dialog: Esc closes it). */
+  function previewImage(img) {
+    let dialog = document.getElementById('cs-preview');
+    if (!dialog) {
+      dialog = document.createElement('dialog');
+      dialog.id = 'cs-preview';
+      dialog.className = 'cs-preview';
+      document.body.append(dialog);
+      // A click outside the image (on the dark backdrop) closes it.
+      dialog.addEventListener('click', (ev) => {
+        if (ev.target === dialog || ev.target.closest('.cs-preview-close')) dialog.close();
+      });
+      dialog.addEventListener('close', () => { dialog.innerHTML = ''; });
+    }
+    const meta = [img.width ? `${img.width} × ${img.height} px` : '', img.size != null ? kb(img.size) : ''].filter(Boolean).join(' · ');
+    dialog.innerHTML = `
+      <div class="cs-preview-box">
+        <div class="cs-preview-head">
+          <div><strong>${esc(img.name)}</strong>${meta ? `<div class="small text-muted">${esc(meta)}</div>` : ''}</div>
+          <button type="button" class="btn-close cs-preview-close" aria-label="${esc(T('CLOSE'))}"></button>
+        </div>
+        <img src="${esc(img.url)}" alt="${esc((img.usages.find((u) => u.alt) || {}).alt || '')}">
+        <div class="small text-muted cs-preview-path">${esc(img.path)}</div>
+      </div>`;
+    dialog.showModal();
+  }
+
+  /* ---------- evaluation of a rendered card ---------- */
+
+  function evaluateLine(card, line) {
+    const tab = card.dataset.tab;
+    const field = line.dataset.field;
+    const input = line.querySelector('.cs-value');
+    const value = input.value.trim();
+    let res;
+
+    if (tab === 'images') {
+      const img = lists.images[Number(card.dataset.id)];
+      const usage = img.usages[Number(line.dataset.key)];
+      const deco = line.querySelector('.cs-decorative').checked;
+      input.disabled = deco;
+      const aiBtn = line.querySelector('.cs-ai');
+      if (aiBtn && !line.dataset.aiStatus) aiBtn.disabled = deco;
+      res = checkAlt(usage, value, deco, img.name);
+    } else {
+      const it = findItem(tab, Number(card.dataset.id));
+      if (field === 'page_title') res = checkTitle(tab, it, value);
+      else if (field === 'meta_description') res = checkDesc(tab, it, value);
+      else if (field === 'alias') res = checkAlias(value);
+      else if (field === 'title') res = h1Check(value, articleH1Extra(it));
+      else if (field === 'h1') {
+        const show = line.querySelector('.cs-show').value;
+        const h = menuH1(it, show, value);
+        input.disabled = h.from !== 'heading';
+        if (h.from !== 'heading') input.placeholder = h.text || '';
+        else input.placeholder = it.pageTitle || it.title;
+        res = h1Check(h.text, h.extra);
+        res.count = len(h.text);
+      }
+    }
+
+    if (line.dataset.serverError) res.issues.unshift(issue('error', line.dataset.serverError));
+    if (line.dataset.notice) res.issues.push(issue('info', line.dataset.notice));
+    if (line.dataset.aiStatus) res.issues.unshift(issue('busy', line.dataset.aiStatus));
+
+    const level = worst(res.issues);
+    const counter = line.querySelector('.cs-counter');
+    counter.textContent = `${res.count}/${res.max}`;
+    counter.className = `cs-counter ${res.count > res.max ? (res.soft ? 'text-warning' : 'text-danger') : (res.min && res.count < res.min ? 'text-warning' : 'text-success')}`;
+    counter.title = res.min ? T('RANGE', res.min, res.max) : T('MAX', res.max);
+    if (res.count >= res.max && res.count > 0) counter.classList.add('cs-full');
+
+    const key = lineKey(card, line);
+    const bad = (level === 'warn' || level === 'error') && !line.dataset.serverError;
+    const exempt = tab !== 'images' && bad && !ignored.has(key) && exemptReason(tab, findItem(tab, Number(card.dataset.id)));
+    const isIgnored = bad && (ignored.has(key) || !!exempt);
+    const shown = isIgnored ? 'ignored' : level;
+
+    line.querySelector('.cs-state').innerHTML = icon(shown);
+    line.dataset.level = shown;
+    line.classList.toggle('cs-is-ignored', isIgnored);
+    // Ignored by the user (not just exempt because the page is out of the sitemap): for the "Ignored" filter.
+    line.classList.toggle('cs-user-ignored', bad && ignored.has(key));
+    line.querySelector('.cs-msg').innerHTML = res.issues
+      .map((x) => `<span class="cs-issue cs-${isIgnored ? 'info' : x.level}">${esc(x.text)}</span>`).join('')
+      + (exempt ? `<span class="cs-issue cs-info"><strong>${esc(T(exempt === 'noindex' ? 'EXEMPT_NOINDEX' : 'EXEMPT_SITEMAP'))}</strong></span>`
+        : isIgnored ? `<span class="cs-issue cs-info"><strong>${esc(T('IGNORED'))}</strong></span>${ignoreButton(key, false)}`
+        : (level === 'warn' || level === 'error') && !line.dataset.serverError ? ignoreButton(key, true) : '');
+
+    return shown;
+  }
+
+  /**
+   * Pages that search engines should not show (out of the sitemap with the switch, or noindex):
+   * their checks do not count towards "not complete". Returns '' or the reason key.
+   */
+  function exemptReason(tab, item) {
+    if (!item || (tab !== 'menu' && tab !== 'articles')) return '';
+    if (/noindex/.test(item.robots || '')) return 'noindex';
+    if (ignored.has(`${tab === 'menu' ? 'menu' : 'article'}|${item.id}|sitemap`)) return 'sitemap';
+    return '';
+  }
+
+  function findItem(tab, id) {
+    return lists[tab].find((x) => x.id === id);
+  }
+
+  function evaluateCard(card) {
+    let levels = [...card.querySelectorAll('.cs-line')].map((line) => evaluateLine(card, line));
+
+    if (card.dataset.tab === 'images') {
+      const img = lists.images[Number(card.dataset.id)];
+      const issues = fileIssues(img);
+      const key = `file|0|${img.ignoreKey}`;
+      const bad = issues.some((x) => x.level === 'warn' || x.level === 'error');
+      const isIgnored = bad && (ignored.has(key) || !!img.system);
+      card.querySelector('.cs-file-issues').innerHTML = issues
+        .map((x) => `<li class="cs-issue cs-${isIgnored && x.level !== 'info' ? 'info' : x.level}">${icon(isIgnored && x.level !== 'info' ? 'ignored' : x.level)} ${esc(x.text)}</li>`).join('')
+        + (img.system ? `<li class="cs-issue cs-info"><strong>${esc(T('SYSTEM_IMAGE', img.system))}</strong></li>`
+          : isIgnored ? `<li class="cs-issue cs-info"><strong>${esc(T('IGNORED'))}</strong></li>` : '');
+      // The ignore button sits in the action column on the right, under "Rename".
+      card.querySelector('.cs-file-ignore').innerHTML = img.system ? '' : isIgnored ? ignoreButton(key, false, true) : bad ? ignoreButton(key, true, true) : '';
+      levels = levels.concat(issues.map((x) => (isIgnored ? 'ignored' : x.level)));
+      card.dataset.fileIgnored = bad && ignored.has(key) && !img.system ? '1' : '';
+    }
+
+    const level = levels.reduce((w, l) => (LEVELS[l] > LEVELS[w] ? l : w), 'ok');
+    card.dataset.level = level;
+    exemptNote(card);
+    card.querySelector('.cs-item-state').innerHTML = icon(level);
+    placeNotices(card);
+    return level;
+  }
+
+  /** Short explanation under the title bar of a page that is out of the sitemap or set to noindex. */
+  function exemptNote(card) {
+    const tab = card.dataset.tab;
+    const reason = exemptReason(tab, tab === 'images' ? null : findItem(tab, Number(card.dataset.id)));
+    let note = card.querySelector(':scope > .cs-exempt-note');
+    if (!reason) { note?.remove(); return; }
+    if (!note) {
+      note = document.createElement('div');
+      note.className = 'cs-exempt-note';
+      card.querySelector(':scope > .card-header').insertAdjacentElement('afterend', note);
+    }
+    note.innerHTML = `${icon('ignored')} ${esc(T(reason === 'noindex' ? 'EXEMPT_NOTE_NOINDEX' : 'EXEMPT_NOTE_SITEMAP'))}`;
+  }
+
+  /** Success messages (and any message on a fully green item) sit at the very top, above the title bar (close button top right), otherwise at the bottom. */
+  function placeNotices(card) {
+    const box = card.querySelector(':scope > .cs-card-notices');
+    if (!box) return;
+    // A success message (saved) always goes to the top; errors stay at the bottom, near the fields.
+    const list = notices.get(noticeKey(card)) || [];
+    const green = LEVELS[card.dataset.level] === 0 || (list.length > 0 && list.every((n) => n.type === 'success'));
+    const head = card.querySelector(':scope > .card-header');
+    if (green && head) {
+      if (card.firstElementChild !== box) card.prepend(box);
+    } else if (card.lastElementChild !== box) {
+      card.append(box);
+    }
+    box.classList.toggle('cs-notices-top', green && !!head);
+  }
+
+  function applyFilter(tab) {
+    const container = document.querySelector(`[data-list="${tab}"]`);
+    let open = 0;
+    const matching = [];
+
+    container.querySelectorAll('.cs-item').forEach((card) => {
+      // System images (Community Builder and the like) only when the user asks for them.
+      if (tab === 'images' && !state.showSystem && (lists.images[Number(card.dataset.id)] || {}).system) { card.hidden = true; return; }
+      const incomplete = card.dataset.level === 'warn' || card.dataset.level === 'error';
+      const text = card.textContent.toLowerCase() + [...card.querySelectorAll('.cs-value')].map((i) => i.value.toLowerCase()).join(' ');
+      const matches = !state.search || text.includes(state.search);
+      const hasIgnored = card.dataset.fileIgnored === '1' || !!card.querySelector('.cs-line.cs-user-ignored');
+      const visible = matches && (state.filter === 'all'
+        || (state.filter === 'ignored' ? hasIgnored : incomplete)
+        || card.querySelector('.cs-dirty') || notices.has(noticeKey(card)));
+      if (incomplete) open += 1;
+      if (visible) matching.push(card);
+      card.hidden = true;
+    });
+
+    // Only the cards of the current page are shown.
+    const per = limit[tab] || matching.length || 1;
+    const pages = Math.max(1, Math.ceil(matching.length / per));
+    page[tab] = Math.min(Math.max(1, page[tab]), pages);
+    const from = (page[tab] - 1) * per;
+    matching.slice(from, from + per).forEach((card) => { card.hidden = false; });
+    renderPager(tab, matching.length, from, Math.min(from + per, matching.length), pages);
+
+    const counter = document.querySelector(`[data-count="${tab}"]`);
+    if (counter) counter.textContent = open ? String(open) : '';
+
+    let empty = container.querySelector('.cs-empty');
+    if (!matching.length) {
+      if (!empty) {
+        empty = document.createElement('p');
+        empty.className = 'cs-empty alert alert-success';
+        container.append(empty);
+      }
+      empty.textContent = state.filter === 'open' && !state.search ? T('ALL_DONE')
+        : state.filter === 'ignored' && !state.search ? T('NONE_IGNORED') : T('NOTHING_FOUND');
+    } else if (empty) {
+      empty.remove();
+    }
+  }
+
+  /** Page navigation under a list, in the style of Joomla's own pagination. */
+  function renderPager(tab, total, from, to, pages) {
+    const container = document.querySelector(`[data-list="${tab}"]`);
+    let pager = container.parentElement.querySelector(`.cs-pager[data-pager="${tab}"]`);
+    if (!pager) {
+      pager = document.createElement('nav');
+      pager.className = 'cs-pager';
+      pager.dataset.pager = tab;
+      pager.setAttribute('aria-label', T('PAGES'));
+      container.insertAdjacentElement('afterend', pager);
+    }
+    if (!total) { pager.innerHTML = ''; return; }
+
+    const current = page[tab];
+    const item = (target, label, aria, { active = false, disabled = false } = {}) => `
+      <li class="page-item ${active ? 'active' : ''} ${disabled ? 'disabled' : ''}">
+        <button type="button" class="page-link cs-page" data-page="${target}" ${disabled ? 'disabled' : ''}
+          ${active ? 'aria-current="page"' : ''} aria-label="${esc(aria)}">${label}</button></li>`;
+
+    // At most 10 page numbers around the current page, like Joomla.
+    let first = Math.max(1, current - 4);
+    const last = Math.min(pages, first + 9);
+    first = Math.max(1, last - 9);
+    let numbers = '';
+    for (let p = first; p <= last; p += 1) numbers += item(p, String(p), T('PAGE_N', p), { active: p === current });
+
+    pager.innerHTML = `
+      <div class="cs-pager-info small text-muted">${esc(T('PAGE_RANGE', from + 1, to, total))}</div>
+      ${pages > 1 ? `<ul class="pagination pagination-sm mb-0">
+        ${item(1, '<span class="icon-angle-double-left" aria-hidden="true"></span>', T('PAGE_FIRST'), { disabled: current === 1 })}
+        ${item(current - 1, '<span class="icon-angle-left" aria-hidden="true"></span>', T('PAGE_PREV'), { disabled: current === 1 })}
+        ${numbers}
+        ${item(current + 1, '<span class="icon-angle-right" aria-hidden="true"></span>', T('PAGE_NEXT'), { disabled: current === pages })}
+        ${item(pages, '<span class="icon-angle-double-right" aria-hidden="true"></span>', T('PAGE_LAST'), { disabled: current === pages })}
+      </ul>` : ''}`;
+  }
+
+  /** The "number per page" list in the filter bar shows the value of the open tab. */
+  function syncLimit() {
+    const select = document.getElementById('cs-limit');
+    if (!select) return;
+    const active = document.querySelector('#compactseo joomla-tab-element[active]');
+    if (active && PAGE_TABS.includes(active.id)) select.value = String(limit[active.id]);
+  }
+
+  function refreshTab(tab) {
+    document.querySelectorAll(`[data-list="${tab}"] .cs-item`).forEach(evaluateCard);
+    applyFilter(tab);
+  }
+
+  function renderTab(tab) {
+    const container = document.querySelector(`[data-list="${tab}"]`);
+    const render = { menu: renderMenu, articles: renderArticle, images: renderImage }[tab];
+    container.innerHTML = lists[tab].length ? lists[tab].map((it, i) => render(it, i)).join('') : `<p class="alert alert-info">${esc(T('EMPTY_LIST'))}</p>`;
+
+    // menu/articles cards use the item id; keep the index for images only.
+    container.querySelectorAll('.cs-item').forEach(renderNotices);
+    refreshTab(tab);
+  }
+
+  /* ---------- saving ---------- */
+
+  async function post(task, fields) {
+    const body = new FormData();
+    Object.entries(fields).forEach(([k, v]) => body.append(k, v));
+    body.append(opts.token, '1');
+
+    const response = await fetch(`${opts.url}&task=seo.${task}`, { method: 'POST', body, credentials: 'same-origin' });
+    const text = await response.text();
+    let json;
+
+    try {
+      json = JSON.parse(text);
+    } catch (e) {
+      // PHP notices printed before the answer (error reporting on): use the JSON after them.
+      const start = text.indexOf('{"success"');
+      try {
+        json = JSON.parse(text.slice(start));
+      } catch (e2) {
+        throw new Error(`${T('SERVER_ERROR')} (HTTP ${response.status})`);
+      }
+      if (start < 0) throw new Error(`${T('SERVER_ERROR')} (HTTP ${response.status})`);
+    }
+    if (!json.success) throw new Error(json.message || T('SERVER_ERROR'));
+    return json;
+  }
+
+  /* ---------- messages under an item: stay until closed ---------- */
+
+  const notices = new Map();
+  const noticeKey = (card) => `${card.dataset.tab}|${card.dataset.id}`;
+
+  /** Show a message under the item (success, warning or danger); it stays until the cross is clicked. */
+  function cardNotice(card, text, type = 'success') {
+    // One bar per item: a new message replaces the previous one.
+    notices.set(noticeKey(card), [{ text, type }]);
+    renderNotices(card);
+    // The bar may sit at the top of a tall item, out of view: bring it into view.
+    const box = card.querySelector(':scope > .cs-card-notices');
+    if (box && card.offsetParent) {
+      const r = box.getBoundingClientRect();
+      if (r.top < 0 || r.bottom > window.innerHeight) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }
+
+  /**
+   * A green (success) bar goes away as soon as work starts again in the item: a click in a field
+   * or on a suggestion button. Errors stay until closed. The filter is not re-applied here, so the
+   * item does not vanish from under the cursor; it leaves the "not complete" list on the next refresh.
+   */
+  function dismissSuccess(card) {
+    const key = noticeKey(card);
+    const list = notices.get(key);
+    if (!list || !list.some((n) => n.type === 'success')) return;
+    const rest = list.filter((n) => n.type !== 'success');
+    if (rest.length) notices.set(key, rest); else notices.delete(key);
+    renderNotices(card);
+  }
+
+  function renderNotices(card) {
+    const list = notices.get(noticeKey(card)) || [];
+    let box = card.querySelector(':scope > .cs-card-notices');
+    if (!list.length) { box?.remove(); return; }
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'cs-card-notices';
+      card.append(box);
+    }
+    box.innerHTML = list.map((n, i) => `
+      <div class="alert alert-${n.type} alert-dismissible mb-0" role="${n.type === 'danger' ? 'alert' : 'status'}">
+        ${esc(n.text)}
+        <button type="button" class="btn-close cs-notice-close" data-index="${i}" aria-label="${esc(T('CLOSE'))}"></button>
+      </div>`).join('');
+    placeNotices(card);
+  }
+
+  /** Closing a message: the item may then leave the "not complete" list if everything is green. */
+  function closeNotice(btn) {
+    const card = btn.closest('.cs-item');
+    const key = noticeKey(card);
+    const list = notices.get(key) || [];
+    list.splice(Number(btn.dataset.index), 1);
+    if (list.length) notices.set(key, list); else notices.delete(key);
+    renderNotices(card);
+    applyFilter(card.dataset.tab);
+  }
+
+  /** Result on the Sitemap tab, above the buttons; stays until closed. */
+  function sitemapNotice(text, type = 'success') {
+    const result = document.querySelector('.cs-sm-result');
+    if (!result) return;
+    result.innerHTML = `<div class="alert alert-${type} alert-dismissible mb-0" role="${type === 'danger' ? 'alert' : 'status'}">${esc(text)}
+      <button type="button" class="btn-close cs-sm-close" aria-label="${esc(T('CLOSE'))}"></button></div>`;
+  }
+
+  function toast(message, error = false) {
+    const el = document.querySelector('.cs-toast');
+    el.textContent = message;
+    el.className = `cs-toast show ${error ? 'cs-toast-error' : ''}`;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => { el.className = 'cs-toast'; }, error ? 10000 : 3000);
+    el.onclick = () => { el.className = 'cs-toast'; };
+  }
+
+  async function saveLine(line) {
+    const card = line.closest('.cs-item');
+    const tab = card.dataset.tab;
+    const field = line.dataset.field;
+    const value = line.querySelector('.cs-value').value.trim();
+    const button = line.querySelector('.cs-save');
+    let fields;
+
+    if (tab === 'images') {
+      const img = lists.images[Number(card.dataset.id)];
+      const usage = img.usages[Number(line.dataset.key)];
+      const deco = line.querySelector('.cs-decorative').checked;
+      fields = { type: 'image', id: usage.articleId, field: 'alt', location: usage.location, index: usage.index, src: usage.src, value, decorative: deco ? 1 : 0 };
+    } else {
+      fields = { type: tab === 'menu' ? 'menu' : 'article', id: card.dataset.id, field, value };
+      if (field === 'h1') fields.show = line.querySelector('.cs-show').value;
+    }
+
+    button.disabled = true;
+    button.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span>';
+
+    try {
+      const json = await post('save', fields);
+      applySaved(tab, card, line, fields);
+      delete line.dataset.serverError;
+      if (field === 'alias') line.dataset.notice = T('ALIAS_REDIRECT_TIP');
+      line.classList.remove('cs-dirty');
+      line.classList.add('cs-saved');
+      setTimeout(() => line.classList.remove('cs-saved'), 1500);
+      const label = line.querySelector('.cs-label')?.textContent.trim();
+      cardNotice(card, label ? `${label}: ${json.message}` : json.message);
+    } catch (e) {
+      button.disabled = false;
+      // The error stays in red under the line itself until the field is changed.
+      line.dataset.serverError = e.message;
+      evaluateLine(card, line);
+      return;
+    } finally {
+      button.innerHTML = `${SAVE_ICON} ${esc(T('SAVE'))}`;
+    }
+
+    refreshTab(tab);
+    if (tab === 'articles') { refreshTab('menu'); }
+    if (tab === 'menu') { refreshTab('articles'); }
+  }
+
+  function applySaved(tab, card, line, f) {
+    if (tab === 'images') {
+      const img = lists.images[Number(card.dataset.id)];
+      const usage = img.usages[Number(line.dataset.key)];
+      usage.alt = f.decorative ? '' : f.value;
+      usage.decorative = !!f.decorative;
+      usage.hasAlt = true;
+      // The same usage can be listed under the same article elsewhere: nothing else to update.
+      return;
+    }
+
+    const item = findItem(tab, Number(f.id));
+    if (f.field === 'page_title') item.pageTitle = f.value;
+    if (f.field === 'meta_description') item.metaDesc = f.value;
+    if (f.field === 'alias') item.alias = f.value;
+    if (f.field === 'h1') { item.pageHeading = f.value; item.showHeading = f.show; }
+    if (f.field === 'title') {
+      item.title = f.value;
+      card.querySelector('.cs-head strong').textContent = f.value;
+      lists.menu.filter((m) => m.fallbackSource === 'article' && m.targetId === item.id).forEach((m) => { m.fallbackH1 = f.value; });
+      lists.images.forEach((img) => img.usages.forEach((u) => { if (u.articleId === item.id) u.article = f.value; }));
+    }
+  }
+
+  async function toggleIgnore(button) {
+    const [type, id, ...rest] = button.dataset.key.split('|');
+    const on = button.dataset.on === '1';
+    const card = button.closest('.cs-item');
+    const tab = card.dataset.tab;
+    const key = button.dataset.key;
+    if (ignoring.has(key)) return;
+    ignoring.add(key);
+    button.disabled = true;
+    button.innerHTML = spinner(T('IGNORE_BUSY'));
+    try {
+      const json = await post('ignore', { type, id, field: rest.join('|'), ignore: on ? 1 : 0 });
+      ignored = new Set(json.data.ignored || []);
+      ignoring.delete(key);
+      // The message first: an item that is now complete stays in view until the bar is closed.
+      cardNotice(card, on ? T('IGNORED') : T('UNIGNORED'));
+      refreshTab(tab);
+    } catch (e) {
+      ignoring.delete(key);
+      cardNotice(card, e.message, 'danger');
+      evaluateCard(card);
+    }
+  }
+
+  /* ---------- sitemap tab ---------- */
+
+  function renderSitemap() {
+    const box = document.querySelector('[data-list="sitemap"]');
+    const sm = opts.sitemap;
+    const st = sm.status;
+    const urls = sm.urls;
+    const list = (items) => items.map((u) => `<li><a href="${esc(u.loc)}" target="_blank" rel="noopener">${esc(u.loc)}</a>${u.lastmod ? ` <span class="text-muted">(${esc(u.lastmod)})</span>` : ''}${u.images && u.images.length ? ` <span class="text-muted">· ${esc(T('SM_IMAGES', u.images.length))}</span>` : ''}</li>`).join('');
+    const yes = (ok, good, bad) => `${icon(ok ? 'ok' : 'warn')} ${esc(ok ? good : bad)}`;
+
+    box.innerHTML = `
+      <div class="row g-3">
+        <div class="col-lg-5">
+          <div class="card"><div class="card-body">
+            <h3 class="h5">${esc(T('SM_STATUS'))}</h3>
+            <ul class="list-unstyled cs-sm-status">
+              <li>${yes(st.sitemapExists, T('SM_EXISTS', st.sitemapDate || ''), T('SM_MISSING'))}
+                ${st.sitemapExists ? `<br><a href="${esc(st.sitemapUrl)}" target="_blank" rel="noopener">${esc(st.sitemapUrl)}</a>` : ''}</li>
+              <li>${yes(st.robotsHasLine, T('SM_ROBOTS_OK'), st.robotsExists ? T('SM_ROBOTS_NO_LINE') : T('SM_ROBOTS_MISSING'))}</li>
+              <li>${yes(st.rootWritable, T('SM_WRITABLE'), T('SM_NOT_WRITABLE'))}</li>
+              ${/noindex/.test(st.siteRobots) ? `<li>${icon('error')} ${esc(T('SM_SITE_NOINDEX'))}</li>` : ''}
+            </ul>
+            ${st.rorFile ? `
+              <div class="alert alert-warning cs-ror">
+                <p class="mb-2">${icon('warn')} ${esc(T('ROR_FOUND', st.rorFile, st.rorDate || ''))}${st.rorInRobots ? ` ${esc(T('ROR_IN_ROBOTS'))}` : ''}</p>
+                ${sm.canAdmin ? `
+                  <button type="button" class="btn btn-sm btn-outline-danger cs-ror-ask">${esc(T('ROR_DELETE', st.rorFile))}</button>
+                  <div class="cs-ror-confirm d-none">
+                    <p class="mb-2"><strong>${esc(T('ROR_CONFIRM', st.rorFile))}</strong></p>
+                    <button type="button" class="btn btn-sm btn-danger cs-ror-yes">${esc(T('ROR_YES'))}</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary cs-ror-no">${esc(T('ROR_NO'))}</button>
+                  </div>` : ''}
+              </div>` : ''}
+            <h3 class="h6 mt-3">${esc(T('SM_AUTO'))}</h3>
+            <ul class="list-unstyled cs-sm-status">
+              <li>${!st.systemPlugin ? `${icon('warn')} ${esc(T('SM_PLUGIN_OFF'))}`
+                : !st.auto ? `${icon('warn')} ${esc(T('SM_AUTO_OFF'))}`
+                : st.generatedByUs ? `${icon('ok')} ${esc(T('SM_AUTO_ON'))}` : `${icon('warn')} ${esc(T('SM_AUTO_FIRST'))}`}</li>
+            </ul>
+            <h3 class="h6 mt-3">${esc(T('SM_TASK'))}</h3>
+            <ul class="list-unstyled cs-sm-status">
+              <li>${!st.taskPlugin ? `${icon('warn')} ${esc(T('SM_TASK_PLUGIN_OFF'))}`
+                : st.tasks ? `${icon('ok')} ${esc(T('SM_TASK_OK'))}`
+                : `${icon('info')} ${esc(T('SM_TASK_NONE'))}<br><a class="btn btn-sm btn-outline-secondary mt-1" href="${esc(ADMIN)}index.php?option=com_scheduler&amp;task=task.add&amp;type=compactseo.sitemap">${esc(T('SM_TASK_CREATE'))}</a>`}</li>
+            </ul>
+            ${sm.canAdmin ? `
+              <button type="button" class="btn btn-primary cs-sm-generate">${esc(T('SM_GENERATE'))}</button>
+              <button type="button" class="btn btn-outline-secondary cs-sm-robots" ${st.robotsHasLine ? 'disabled' : ''}>${esc(T('SM_ADD_ROBOTS'))}</button>`
+              : `<p class="text-muted">${esc(T('SM_NO_PERMISSION'))}</p>`}
+            <div class="cs-sm-result mt-3"></div>
+            <p class="small text-muted mt-3 mb-0">${esc(T('SM_HELP'))}</p>
+          </div></div>
+        </div>
+        <div class="col-lg-7">
+          ${urls.error ? `<div class="alert alert-danger">${esc(urls.error)}</div>` : ''}
+          <details class="card mb-3" open><summary class="card-header">${esc(T('SM_PAGES', urls.pages.length))}</summary>
+            <ul class="card-body small cs-sm-list">${list(urls.pages)}</ul></details>
+          <details class="card"><summary class="card-header">${esc(T('SM_ARTICLES', urls.articles.length))}</summary>
+            <ul class="card-body small cs-sm-list">${list(urls.articles)}</ul></details>
+        </div>
+      </div>`;
+
+    box.querySelector('.cs-sm-generate')?.addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      try {
+        const json = await post('sitemap', {});
+        opts.sitemap.status = json.data.status;
+        renderSitemap();
+        const result = document.querySelector('.cs-sm-result');
+        result.innerHTML = `<div class="alert alert-success mb-0">${esc(json.message)}<ul class="mb-0">${json.data.files
+          .map((f) => `<li><a href="${esc(`${st.sitemapUrl.replace(/sitemap\.xml$/, '')}${f.file}`)}" target="_blank" rel="noopener">${esc(f.file)}</a> – ${esc(T('SM_COUNT', f.count))}</li>`).join('')}</ul></div>`;
+      } catch (e) {
+        btn.disabled = false;
+        sitemapNotice(e.message, 'danger');
+      }
+    });
+
+    const ask = box.querySelector('.cs-ror-ask');
+    const confirmBox = box.querySelector('.cs-ror-confirm');
+    ask?.addEventListener('click', () => { ask.classList.add('d-none'); confirmBox.classList.remove('d-none'); confirmBox.querySelector('.cs-ror-no').focus(); });
+    box.querySelector('.cs-ror-no')?.addEventListener('click', () => { confirmBox.classList.add('d-none'); ask.classList.remove('d-none'); ask.focus(); });
+    box.querySelector('.cs-ror-yes')?.addEventListener('click', async (ev) => {
+      const yes = ev.currentTarget;
+      yes.disabled = true;
+      try {
+        const json = await post('removeror', {});
+        opts.sitemap.status = json.data.status;
+        renderSitemap();
+        sitemapNotice(json.message);
+      } catch (e) {
+        yes.disabled = false;
+        sitemapNotice(e.message, 'danger');
+      }
+    });
+
+    box.querySelector('.cs-sm-robots')?.addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      try {
+        const json = await post('robots', {});
+        opts.sitemap.status = json.data.status;
+        renderSitemap();
+        sitemapNotice(json.message);
+      } catch (e) {
+        btn.disabled = false;
+        sitemapNotice(e.message, 'danger');
+      }
+    });
+  }
+
+  /* ---------- RSSEO import (one time) ---------- */
+
+  function rsseoRows() {
+    const rows = [];
+    (opts.rsseo.matched || []).forEach((m, mi) => m.fields.forEach((f, fi) => {
+      if (!f.done) rows.push({ m, f, key: `${mi}-${fi}`, filled: f.current !== '' });
+    }));
+    return rows;
+  }
+
+  /** Selected keys; by default only fields that are still empty in Joomla. */
+  function rsseoSelection() {
+    if (!state.rsseoChecked) {
+      state.rsseoChecked = new Set(rsseoRows().filter((r) => !r.filled).map((r) => r.key));
+    }
+    return state.rsseoChecked;
+  }
+
+  function renderRsseo() {
+    const box = document.querySelector('[data-list="rsseo"]');
+    if (!box || !opts.rsseo) return;
+    const overwrite = state.rsseoOverwrite || false;
+    const selected = rsseoSelection();
+    const unmatched = opts.rsseo.unmatched || [];
+    const fieldName = (f) => (f.field === 'page_title' ? T('PAGE_TITLE') : T('META_DESC'));
+    const typeName = (m) => (m.type === 'menu' ? T('RSSEO_MENU') : T('RSSEO_ARTICLE'));
+
+    // Selected rows on top, then the rest. Within each group fields that are still empty
+    // in Joomla come first, then filled ones, each in their original order.
+    const rows = rsseoRows().sort((a, b) => Number(a.filled) - Number(b.filled));
+    const on = rows.filter((r) => selected.has(r.key));
+    const off = rows.filter((r) => !selected.has(r.key));
+
+    const row = ({ m, f, key, filled }) => {
+      const locked = filled && !overwrite;
+      const checked = selected.has(key);
+      return `<tr data-key="${key}" class="${checked ? 'cs-rsseo-on' : ''} ${locked ? 'cs-rsseo-locked' : ''}">
+        <td><input type="checkbox" class="form-check-input cs-rsseo-check" data-key="${key}" ${checked ? 'checked' : ''} ${locked ? 'disabled' : ''}
+          aria-label="${esc(T('RSSEO_SELECT'))}" ${locked ? `title="${esc(T('RSSEO_LOCKED'))}"` : ''}></td>
+        <td><strong>${esc(m.label)}</strong><br>${badge(typeName(m))}
+          ${m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener" class="small">${esc(T('VIEW_PAGE'))}</a>` : ''}</td>
+        <td>${esc(fieldName(f))}</td>
+        <td>${filled ? esc(f.current) : `<em class="text-muted">${esc(T('RSSEO_EMPTY'))}</em>`}</td>
+        <td>${esc(f.rsseo)}</td>
+      </tr>`;
+    };
+    const group = (label, list) => (list.length
+      ? `<tr class="cs-rsseo-group"><th colspan="5" scope="rowgroup">${esc(label)} (${list.length})</th></tr>${list.map(row).join('')}` : '');
+
+    box.innerHTML = `
+      ${rsseoResultHtml()}
+      ${Object.keys(IMPORT.sources).length > 1 ? `<fieldset class="cs-rsseo-mode mb-3"><legend class="h6">${esc(T('IMPORT_SOURCE'))}</legend>
+        ${Object.entries(IMPORT.sources).map(([key, src]) => `<div class="form-check form-check-inline">
+          <input class="form-check-input" type="radio" name="cs-import-source" id="cs-import-source-${key}" value="${key}" ${key === state.source ? 'checked' : ''}>
+          <label class="form-check-label" for="cs-import-source-${key}">${esc(src.name)}</label></div>`).join('')}</fieldset>` : ''}
+      <div class="alert alert-info">${esc(T('RSSEO_INTRO', opts.rsseo.name))}</div>
+      ${rows.length ? `
+        <fieldset class="cs-rsseo-mode mb-3">
+          <legend>${esc(T('RSSEO_MODE'))}</legend>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="cs-rsseo-mode" id="cs-rsseo-mode-empty" value="0" ${overwrite ? '' : 'checked'}>
+            <label class="form-check-label" for="cs-rsseo-mode-empty"><strong>${esc(T('RSSEO_MODE_EMPTY'))}</strong> – ${esc(T('RSSEO_MODE_EMPTY_DESC', opts.rsseo.name))}</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="cs-rsseo-mode" id="cs-rsseo-mode-overwrite" value="1" ${overwrite ? 'checked' : ''}>
+            <label class="form-check-label" for="cs-rsseo-mode-overwrite"><strong>${esc(T('RSSEO_MODE_OVERWRITE'))}</strong> – ${esc(T('RSSEO_MODE_OVERWRITE_DESC', opts.rsseo.name))}</label>
+          </div>
+        </fieldset>
+        <div class="d-flex flex-wrap gap-3 align-items-center mb-2">
+          <button type="button" class="btn btn-primary cs-rsseo-import"><span class="icon-download" aria-hidden="true"></span> ${esc(T('RSSEO_IMPORT'))} (<span class="cs-rsseo-n">0</span>)</button>
+          <button type="button" class="btn btn-outline-secondary cs-rsseo-all">${esc(T('RSSEO_SELECT_ALL'))}</button>
+          <button type="button" class="btn btn-outline-secondary cs-rsseo-none">${esc(T('RSSEO_SELECT_NONE'))}</button>
+        </div>
+        <div class="table-responsive"><table class="table table-sm cs-rsseo-table">
+          <thead><tr><th scope="col"><span class="visually-hidden">${esc(T('RSSEO_SELECT'))}</span></th>
+            <th scope="col">${esc(T('RSSEO_ITEM'))}</th><th scope="col">${esc(T('RSSEO_FIELD'))}</th>
+            <th scope="col">${esc(T('RSSEO_NOW'))}</th><th scope="col">${esc(T('RSSEO_VALUE', opts.rsseo.name))}</th></tr></thead>
+          <tbody>${group(T('RSSEO_GROUP_ON'), on)}${group(T('RSSEO_GROUP_OFF'), off)}</tbody></table></div>`
+        : `<p class="alert alert-success">${esc(T('RSSEO_NOTHING', opts.rsseo.name))}</p>`}
+      ${unmatched.length ? `<h3 class="h5 mt-4">${esc(T('RSSEO_UNMATCHED', unmatched.length, opts.rsseo.name))}</h3>
+        <p>${esc(T('RSSEO_UNMATCHED_DESC'))}</p>
+        <div class="table-responsive"><table class="table table-sm"><thead><tr><th scope="col">URL</th><th scope="col">${esc(T('PAGE_TITLE'))}</th><th scope="col">${esc(T('META_DESC'))}</th></tr></thead>
+        <tbody>${unmatched.map((u) => `<tr><td>${esc(u.url)}</td><td>${esc(u.title)}</td><td>${esc(u.description)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${redirectsHtml()}
+      <p class="small text-muted mt-3">${esc(T('RSSEO_AFTER', opts.rsseo.name))}</p>`;
+
+    rsseoCount();
+  }
+
+  /* RSSEO redirects to Joomla's own System › Redirects */
+
+  const rsRedirects = () => ((opts.rsseo && opts.rsseo.redirects) || { rows: [] });
+
+  function redirectSelection() {
+    if (!state.redirChecked) state.redirChecked = new Set(rsRedirects().rows.filter((r) => r.status === 'new').map((r) => r.id));
+    return state.redirChecked;
+  }
+
+  function redirectsHtml() {
+    const data = rsRedirects();
+    if (!data.rows.length) return '';
+    const sel = redirectSelection();
+    const fresh = data.rows.filter((r) => r.status === 'new');
+    const statusBadge = (r) => ({
+      new: badge(T('REDIR_NEW'), 'cs-badge-info'),
+      exists: badge(T('REDIR_EXISTS'), 'cs-badge-muted'),
+      pattern: badge(T('REDIR_PATTERN'), 'cs-badge-warn'),
+      empty: badge(T('REDIR_EMPTY'), 'cs-badge-warn'),
+    }[r.status]);
+    // New ones first, then the rest.
+    const rows = [...fresh, ...data.rows.filter((r) => r.status !== 'new')];
+    const r = state.redirResult;
+    return `
+      <h3 class="h5 mt-4" id="cs-redirects">${esc(T('REDIR_TITLE', data.rows.length))}</h3>
+      <p>${esc(T('REDIR_INTRO'))} <a href="${esc(opts.rsseo.redirectsUrl)}">${esc(T('REDIR_OPEN'))}</a></p>
+      ${data.plugin ? '' : `<div class="alert alert-warning">${esc(T('REDIR_PLUGIN_OFF'))} <a href="${esc(opts.rsseo.pluginUrl)}">${esc(T('REDIR_PLUGIN_LINK'))}</a></div>`}
+      ${!data.mode && data.rows.some((x) => x.type === 302) ? `<p class="small text-muted">${esc(T('REDIR_302'))}</p>` : ''}
+      ${r ? `<div class="alert cs-redir-result ${r.error ? 'alert-danger' : 'alert-success'} alert-dismissible" role="status">${esc(r.text)}
+        <button type="button" class="btn-close cs-rsseo-close" aria-label="${esc(T('CLOSE'))}"></button></div>` : ''}
+      ${fresh.length ? `<div class="d-flex flex-wrap gap-3 align-items-center mb-2">
+        <button type="button" class="btn btn-primary cs-redir-import" ${sel.size ? '' : 'disabled'}><span class="icon-download" aria-hidden="true"></span> ${esc(T('REDIR_IMPORT'))} (${sel.size})</button>
+      </div>` : `<p class="alert alert-success">${esc(T('REDIR_NOTHING'))}</p>`}
+      <div class="table-responsive"><table class="table table-sm cs-rsseo-table">
+        <thead><tr><th scope="col"><span class="visually-hidden">${esc(T('RSSEO_SELECT'))}</span></th>
+          <th scope="col">${esc(T('REDIR_FROM'))}</th><th scope="col">${esc(T('REDIR_TO'))}</th><th scope="col">${esc(T('REDIR_TYPE'))}</th><th scope="col">${esc(T('REDIR_STATUS'))}</th></tr></thead>
+        <tbody>${rows.map((x) => `<tr class="${sel.has(x.id) ? 'cs-rsseo-on' : ''} ${x.status !== 'new' ? 'cs-rsseo-locked' : ''}">
+          <td>${x.status === 'new' ? `<input type="checkbox" class="form-check-input cs-redir-check" data-id="${x.id}" ${sel.has(x.id) ? 'checked' : ''} aria-label="${esc(T('RSSEO_SELECT'))}">` : ''}</td>
+          <td><code>${esc(x.from)}</code></td><td><code>${esc(x.to)}</code></td>
+          <td>${x.type}${x.published ? '' : ` ${badge(Joomla.Text._('JUNPUBLISHED'), 'cs-badge-muted')}`}</td>
+          <td>${statusBadge(x)}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+
+  /**
+   * A bar that fills up while an import runs, placed above the button that started it
+   * and kept in view (sticky). total 0 gives a moving bar without a count.
+   */
+  function progressBar(button, total) {
+    const wrap = document.createElement('div');
+    wrap.className = 'cs-progress';
+    wrap.setAttribute('role', 'status');
+    wrap.innerHTML = `<div class="cs-progress-text"></div>
+      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${total || 100}">
+        <div class="progress-bar progress-bar-striped progress-bar-animated" style="width: ${total ? 0 : 100}%"></div></div>
+      <div class="cs-progress-item small"></div>`;
+    (button.closest('.cs-rsseo-actions, .d-flex, p, div') || button).insertAdjacentElement('beforebegin', wrap);
+    wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const bar = wrap.querySelector('.progress-bar');
+    const set = (n, label) => {
+      if (total) {
+        const pct = Math.round((n / total) * 100);
+        bar.style.width = `${pct}%`;
+        wrap.querySelector('.progress').setAttribute('aria-valuenow', String(n));
+        wrap.querySelector('.cs-progress-text').textContent = T('PROGRESS', n, total, pct);
+      } else {
+        wrap.querySelector('.cs-progress-text').textContent = T('RSSEO_BUSY');
+      }
+      wrap.querySelector('.cs-progress-item').textContent = label || '';
+    };
+    set(0, '');
+    return { set, remove: () => wrap.remove() };
+  }
+
+  async function importRedirects(btn) {
+    const ids = [...redirectSelection()];
+    const fields = {};
+    ids.forEach((id, i) => { fields[`ids[${i}]`] = id; });
+    btn.disabled = true;
+    btn.innerHTML = spinner(T('RSSEO_BUSY'));
+    progressBar(btn, 0);
+    try {
+      const json = await post('rsseoredirects', fields);
+      opts.rsseo.redirects = json.data.redirects;
+      state.redirChecked = null;
+      state.redirResult = { text: `${T('REDIR_DONE', json.data.added.length)}${json.data.skipped.length ? ` ${T('REDIR_SKIPPED', json.data.skipped.length)}` : ''}` };
+    } catch (e) {
+      state.redirResult = { text: e.message, error: true };
+    }
+    renderRsseo();
+    document.getElementById('cs-redirects')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function rsseoCount() {
+    const box = document.querySelector('[data-list="rsseo"]');
+    const n = rsseoSelection().size;
+    const counter = box.querySelector('.cs-rsseo-n');
+    if (counter) counter.textContent = n;
+    const button = box.querySelector('.cs-rsseo-import');
+    if (button) button.disabled = n === 0;
+    let open = 0;
+    Object.values(IMPORT.sources).forEach((src) => {
+      (src.matched || []).forEach((m) => m.fields.forEach((f) => { if (!f.done) open += 1; }));
+      open += ((src.redirects || {}).rows || []).filter((r) => r.status === 'new').length;
+    });
+    document.querySelectorAll('[data-count="rsseo"]').forEach((b) => { b.textContent = open || ''; });
+  }
+
+  async function rsseoImport() {
+    const box = document.querySelector('[data-list="rsseo"]');
+    const selected = rsseoSelection();
+    const rows = rsseoRows().filter((r) => selected.has(r.key));
+    const button = box.querySelector('.cs-rsseo-import');
+    const done = [];
+    const errors = [];
+    const fieldName = (f) => (f.field === 'page_title' ? T('PAGE_TITLE') : T('META_DESC'));
+    button.disabled = true;
+    button.innerHTML = `<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> ${esc(T('RSSEO_BUSY'))}`;
+    box.querySelectorAll('.cs-rsseo-check, .cs-rsseo-mode input, .cs-rsseo-all, .cs-rsseo-none').forEach((el) => { el.disabled = true; });
+    const progress = progressBar(button, rows.length);
+
+    for (const [i, { m, f }] of rows.entries()) {
+      progress.set(i, `${m.label} – ${fieldName(f)}`);
+      try {
+        await post('save', { type: m.type, id: m.id, field: f.field, value: f.rsseo });
+        f.done = true;
+        done.push(`${m.label} – ${fieldName(f)}`);
+        const tab = m.type === 'menu' ? 'menu' : 'articles';
+        const item = findItem(tab, Number(m.id));
+        if (item) {
+          if (f.field === 'page_title') item.pageTitle = f.rsseo;
+          else item.metaDesc = f.rsseo;
+          const input = document.querySelector(`[data-list="${tab}"] .cs-item[data-id="${m.id}"] .cs-line[data-field="${f.field}"]:not(.cs-dirty) .cs-value`);
+          if (input) input.value = f.rsseo;
+        }
+      } catch (e) {
+        errors.push({ text: `${m.label} – ${fieldName(f)}`, reason: e.message, key: rows.find((r) => r.f === f)?.key });
+      }
+    }
+
+    progress.set(rows.length, '');
+    await new Promise((r) => { setTimeout(r, 400); });
+
+    // Back to the default selection (all fields still empty in Joomla), and failed rows
+    // stay selected, so they can be tried again after fixing the cause.
+    state.rsseoChecked = new Set([
+      ...rsseoRows().filter((r) => !r.filled).map((r) => r.key),
+      ...errors.map((e) => e.key).filter(Boolean),
+    ]);
+    state.rsseoResult = { done, errors };
+    refreshTab('menu');
+    refreshTab('articles');
+    renderRsseo();
+    box.querySelector('.cs-rsseo-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /** Result of the last import: stays on the page until closed. */
+  function rsseoResultHtml() {
+    const r = state.rsseoResult;
+    if (!r) return '';
+    const list = (items) => `<ul class="mb-0">${items.join('')}</ul>`;
+    return `<div class="cs-rsseo-result">
+      ${r.done.length ? `<div class="alert alert-success alert-dismissible" role="status">
+        <h3 class="alert-heading h6">${esc(T('RSSEO_DONE', r.done.length))}</h3>
+        ${list(r.done.map((t) => `<li>${esc(t)}</li>`))}
+        <button type="button" class="btn-close cs-rsseo-close" aria-label="${esc(T('CLOSE'))}"></button></div>` : ''}
+      ${r.errors.length ? `<div class="alert alert-danger alert-dismissible" role="alert">
+        <h3 class="alert-heading h6">${esc(T('RSSEO_FAILED', r.errors.length))}</h3>
+        ${list(r.errors.map((e) => `<li><strong>${esc(e.text)}</strong>: ${esc(e.reason)}</li>`))}
+        <p class="mt-2 mb-0 small">${esc(T('RSSEO_FAILED_HINT'))}</p>
+        <button type="button" class="btn-close cs-rsseo-close" aria-label="${esc(T('CLOSE'))}"></button></div>` : ''}
+    </div>`;
+  }
+
+  function bindRsseo() {
+    const box = document.querySelector('[data-list="rsseo"]');
+    if (!box) return;
+    box.addEventListener('change', (ev) => {
+      const selected = rsseoSelection();
+      if (ev.target.name === 'cs-import-source') {
+        useSource(ev.target.value);
+        renderRsseo();
+        return;
+      }
+      if (ev.target.name === 'cs-rsseo-mode') {
+        state.rsseoOverwrite = ev.target.value === '1';
+        // Back to "only empty fields": drop filled fields from the selection.
+        if (!state.rsseoOverwrite) rsseoRows().filter((r) => r.filled).forEach((r) => selected.delete(r.key));
+      } else if (ev.target.classList.contains('cs-redir-check')) {
+        const ids = redirectSelection();
+        if (ev.target.checked) ids.add(Number(ev.target.dataset.id)); else ids.delete(Number(ev.target.dataset.id));
+      } else if (ev.target.classList.contains('cs-rsseo-check')) {
+        if (ev.target.checked) selected.add(ev.target.dataset.key);
+        else selected.delete(ev.target.dataset.key);
+      } else {
+        return;
+      }
+      renderRsseo();
+    });
+    box.addEventListener('click', (ev) => {
+      if (ev.target.closest('.cs-rsseo-import')) { rsseoImport(); return; }
+      if (ev.target.closest('.cs-redir-import')) { importRedirects(ev.target.closest('.cs-redir-import')); return; }
+      if (ev.target.closest('.cs-rsseo-close')) {
+        if (ev.target.closest('.cs-redir-result')) state.redirResult = null;
+        ev.target.closest('.alert').remove();
+        return;
+      }
+      const all = ev.target.closest('.cs-rsseo-all');
+      const none = ev.target.closest('.cs-rsseo-none');
+      if (!all && !none) return;
+      const selected = rsseoSelection();
+      rsseoRows().forEach((r) => {
+        if (none) selected.delete(r.key);
+        else if (!r.filled || state.rsseoOverwrite) selected.add(r.key);
+      });
+      renderRsseo();
+    });
+  }
+
+  /* ---------- events ---------- */
+
+  /** The filter buttons and search only work on the lists; hide them on Sitemap and RSSEO-import. */
+  const NO_FILTER_TABS = ['sitemap', 'rsseo'];
+
+  function syncFilterBar() {
+    const root = document.getElementById('compactseo');
+    const active = root.querySelector('joomla-tab-element[active]');
+    const hide = !!active && NO_FILTER_TABS.includes(active.id);
+    root.querySelector('.cs-filterbar')?.classList.toggle('d-none', hide);
+    root.querySelector('.cs-system-switch')?.classList.toggle('d-none', !active || active.id !== 'images');
+    syncLimit();
+  }
+
+  /**
+   * Layout: tab bar at the top (version label on the same line), filter and search under it.
+   * joomla-tab builds its tab bar itself, so the filter bar is moved there once it exists.
+   */
+  /** Switch "Show system images" in the filter bar, only when there are any. */
+  function addSystemSwitch() {
+    const n = lists.images.filter((img) => img.system).length;
+    const bar = document.querySelector('#compactseo .cs-filterbar');
+    bar?.querySelector('.cs-system-switch')?.remove();
+    if (!n || !bar) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'form-check form-switch cs-system-switch mb-0';
+    wrap.title = T('SHOW_SYSTEM_TIP');
+    wrap.innerHTML = `<input class="form-check-input" type="checkbox" role="switch" id="cs-show-system" ${state.showSystem ? 'checked' : ''}>
+      <label class="form-check-label" for="cs-show-system">${esc(T('SHOW_SYSTEM', n))}</label>`;
+    bar.querySelector('.cs-limit')?.insertAdjacentElement('beforebegin', wrap);
+  }
+
+  function placeFilterBar() {
+    const tabs = document.querySelector('#compactseo joomla-tab');
+    const bar = document.querySelector('#compactseo .cs-filterbar');
+    const tablist = tabs?.querySelector(':scope > [role="tablist"]');
+    if (!tablist || !bar) return false;
+    tablist.insertAdjacentElement('afterend', bar);
+    document.getElementById('compactseo').classList.add('cs-tabs-ready');
+    return true;
+  }
+
+  function bindFilterBar() {
+    const tabs = document.querySelector('#compactseo joomla-tab');
+    if (!tabs) return;
+    const place = () => { if (!placeFilterBar()) requestAnimationFrame(place); };
+    customElements.whenDefined('joomla-tab').then(place);
+    new MutationObserver(syncFilterBar).observe(tabs, { subtree: true, attributes: true, attributeFilter: ['active'] });
+    syncFilterBar();
+  }
+
+  function bind() {
+    const root = document.getElementById('compactseo');
+    bindFilterBar();
+
+    root.addEventListener('input', (ev) => {
+      const line = ev.target.closest('.cs-line');
+      if (!line) return;
+      line.classList.add('cs-dirty');
+      delete line.dataset.serverError;
+      delete line.dataset.notice;
+      line.querySelector('.cs-save').disabled = false;
+      evaluateCard(line.closest('.cs-item'));
+    });
+
+    root.addEventListener('change', (ev) => {
+      if (ev.target.id === 'cs-limit') {
+        const active = document.querySelector('#compactseo joomla-tab-element[active]');
+        if (!active || !PAGE_TABS.includes(active.id)) return;
+        limit[active.id] = Number(ev.target.value);
+        localStorage.setItem(`compactseo.limit.${active.id}`, ev.target.value);
+        page[active.id] = 1;
+        applyFilter(active.id);
+        return;
+      }
+      if (ev.target.id === 'cs-show-system') {
+        state.showSystem = ev.target.checked;
+        localStorage.setItem('compactseo.showSystem', state.showSystem ? '1' : '0');
+        page.images = 1;
+        applyFilter('images');
+        return;
+      }
+      if (ev.target.name === 'cs-filter') {
+        state.filter = ev.target.value;
+        PAGE_TABS.forEach((tab) => { page[tab] = 1; applyFilter(tab); });
+        return;
+      }
+      if (ev.target.classList.contains('cs-sitemap-toggle')) {
+        toggleSitemap(ev.target);
+        return;
+      }
+      const line = ev.target.closest('.cs-line');
+      if (line && ev.target.classList.contains('cs-decorative')) {
+        const input = line.querySelector('.cs-value');
+        if (ev.target.checked) { line.dataset.prevAlt = input.value; input.value = ''; } else if (line.dataset.prevAlt) { input.value = line.dataset.prevAlt; }
+      }
+      if (line && (ev.target.classList.contains('cs-show') || ev.target.classList.contains('cs-decorative'))) {
+        line.classList.add('cs-dirty');
+        line.querySelector('.cs-save').disabled = false;
+        evaluateCard(line.closest('.cs-item'));
+      }
+    });
+
+    root.addEventListener('focusin', (ev) => {
+      if (!ev.target.matches('.cs-value, .cs-rename-input')) return;
+      const card = ev.target.closest('.cs-item');
+      if (card) dismissSuccess(card);
+    });
+
+    root.addEventListener('click', (ev) => {
+      const workBtn = ev.target.closest('.cs-ai, .cs-rename-ai, .cs-propose, .cs-rename-open');
+      if (workBtn && workBtn.closest('.cs-item')) dismissSuccess(workBtn.closest('.cs-item'));
+
+      const button = ev.target.closest('.cs-save');
+      if (button) saveLine(button.closest('.cs-line'));
+
+      if (ev.target.closest('.cs-rename-open')) {
+        const card = ev.target.closest('.cs-item');
+        card.querySelector('.cs-rename-open').disabled = true;
+        card.querySelector('.cs-rename-form').classList.remove('d-none');
+        card.querySelector('.cs-rename-input').focus();
+      }
+      if (ev.target.closest('.cs-rename-cancel')) {
+        const card = ev.target.closest('.cs-item');
+        card.querySelector('.cs-rename-form').classList.add('d-none');
+        card.querySelector('.cs-rename-open').disabled = false;
+      }
+      if (ev.target.closest('.cs-rename-go')) renameImage(ev.target.closest('.cs-item'));
+
+      const ignoreBtn = ev.target.closest('.cs-ignore');
+      if (ignoreBtn) toggleIgnore(ignoreBtn);
+
+      const pageBtn = ev.target.closest('.cs-page');
+      if (pageBtn && !pageBtn.disabled) {
+        const tab = pageBtn.closest('.cs-pager').dataset.pager;
+        page[tab] = Number(pageBtn.dataset.page);
+        applyFilter(tab);
+        document.querySelector(`[data-list="${tab}"]`).closest('joomla-tab-element')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+
+      const smClose = ev.target.closest('.cs-sm-close');
+      if (smClose) { smClose.closest('.alert').remove(); return; }
+
+      const noticeBtn = ev.target.closest('.cs-notice-close');
+      if (noticeBtn) { closeNotice(noticeBtn); return; }
+
+      const thumbBtn = ev.target.closest('.cs-thumb-btn');
+      if (thumbBtn) { previewImage(lists.images[Number(thumbBtn.closest('.cs-item').dataset.id)]); return; }
+
+      const aiRenameBtn = ev.target.closest('.cs-rename-ai');
+      if (aiRenameBtn) { aiRename(aiRenameBtn); return; }
+
+      const aiBtn = ev.target.closest('.cs-ai');
+      if (aiBtn) { aiSuggest(aiBtn); return; }
+
+      const proposeBtn = ev.target.closest('.cs-propose');
+      if (proposeBtn) {
+        const line = proposeBtn.closest('.cs-line');
+        const card = line.closest('.cs-item');
+        const item = findItem(card.dataset.tab, Number(card.dataset.id));
+        const text = propose(item.excerpt);
+        if (!text) { line.dataset.notice = T('PROPOSE_NONE'); evaluateCard(card); return; }
+        const input = line.querySelector('.cs-value');
+        input.value = text;
+        input.focus();
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+
+    root.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' && ev.target.matches('input.cs-rename-input')) {
+        ev.preventDefault();
+        renameImage(ev.target.closest('.cs-item'));
+        return;
+      }
+      if (ev.key === 'Enter' && ev.target.matches('input.cs-value')) {
+        ev.preventDefault();
+        const line = ev.target.closest('.cs-line');
+        if (line.classList.contains('cs-dirty')) saveLine(line);
+      }
+    });
+
+    let timer;
+    document.getElementById('cs-search').addEventListener('input', (ev) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        state.search = ev.target.value.trim().toLowerCase();
+        PAGE_TABS.forEach((tab) => { page[tab] = 1; applyFilter(tab); });
+      }, 200);
+    });
+
+    window.addEventListener('beforeunload', (ev) => {
+      if (document.querySelector('.cs-dirty')) {
+        ev.preventDefault();
+        ev.returnValue = '';
+      }
+    });
+  }
+
+  /* ---------- fresh lists after editing elsewhere ---------- */
+
+  /**
+   * "Edit" opens Joomla's own edit screen in a new browser tab. When the user comes back here,
+   * fetch the lists again, so trashed, deleted or changed items do not linger. Fields being
+   * typed in (not saved yet) keep their text.
+   */
+  const cardIdentity = (tab, card) => (tab === 'images' ? (lists.images[Number(card.dataset.id)] || {}).path : card.dataset.id);
+  let refreshing = false;
+  let lastRefresh = Date.now();
+
+  async function reloadLists() {
+    if (refreshing || Date.now() - lastRefresh < 1500) return;
+    refreshing = true;
+    lastRefresh = Date.now();
+    try {
+      const json = await post('lists', {});
+      ['menu', 'articles', 'images'].forEach((tab) => {
+        const fresh = json.data[tab];
+        if (!Array.isArray(fresh)) return;
+        const typed = [];
+        document.querySelectorAll(`[data-list="${tab}"] .cs-line.cs-dirty`).forEach((line) => {
+          const card = line.closest('.cs-item');
+          const input = line.querySelector('.cs-value');
+          if (input) typed.push({ who: cardIdentity(tab, card), field: line.dataset.field, key: line.dataset.key, value: input.value });
+        });
+        if (JSON.stringify(fresh) === JSON.stringify(lists[tab])) return;
+        const oldIds = lists[tab].map((it) => (tab === 'images' ? it.path : String(it.id)));
+        lists[tab] = fresh;
+        const newIds = new Set(fresh.map((it) => (tab === 'images' ? it.path : String(it.id))));
+        // Messages of items that are gone are dropped; images are keyed by position, so start clean there.
+        if (tab === 'images') [...notices.keys()].filter((k) => k.startsWith('images|')).forEach((k) => notices.delete(k));
+        else oldIds.filter((id) => !newIds.has(id)).forEach((id) => notices.delete(`${tab}|${id}`));
+        renderTab(tab);
+        if (tab === 'images') { addSystemSwitch(); syncFilterBar(); }
+        typed.forEach((t) => {
+          document.querySelectorAll(`[data-list="${tab}"] .cs-item`).forEach((card) => {
+            if (cardIdentity(tab, card) !== t.who) return;
+            card.querySelectorAll(`.cs-line[data-field="${t.field}"]`).forEach((line) => {
+              if (line.dataset.key !== t.key) return;
+              const input = line.querySelector('.cs-value');
+              input.value = t.value;
+              line.classList.add('cs-dirty');
+              line.querySelector('.cs-save').disabled = false;
+            });
+            evaluateCard(card);
+          });
+        });
+        refreshTab(tab);
+      });
+    } catch (e) {
+      // Keep the page as it is; the next visit tries again.
+    } finally {
+      refreshing = false;
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reloadLists(); });
+  window.addEventListener('pageshow', (ev) => { if (ev.persisted) { lastRefresh = 0; reloadLists(); } });
+
+  document.addEventListener('DOMContentLoaded', () => {
+    if (IMPORT && Object.keys(IMPORT.sources).length) useSource(Object.keys(IMPORT.sources)[0]); else opts.rsseo = null;
+    ['menu', 'articles', 'images'].forEach(renderTab);
+    addSystemSwitch();
+    renderSitemap();
+    renderRsseo();
+    bind();
+    bindRsseo();
+  });
+})();

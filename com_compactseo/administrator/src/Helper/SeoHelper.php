@@ -1,0 +1,300 @@
+<?php
+
+/**
+ * @package     Compact SEO
+ * @copyright   (C) 2026 Wouter (Woody F4u)
+ * @license     GNU General Public License version 2 or later
+ */
+
+namespace CompactSeo\Component\CompactSeo\Administrator\Helper;
+
+use Joomla\CMS\Component\ComponentHelper;
+use Joomla\CMS\Application\ConsoleApplication;
+use Joomla\CMS\Factory;
+use Joomla\CMS\Router\Route;
+use Joomla\CMS\Uri\Uri;
+use Joomla\Database\DatabaseInterface;
+
+\defined('_JEXEC') or die;
+
+/**
+ * Shared helpers: rules, version, image paths.
+ */
+abstract class SeoHelper
+{
+    /**
+     * Recommended values, checked against Google's documentation on the date below.
+     * A new version of the extension can bring new values; Options then shows them as a suggestion.
+     */
+    public const RECOMMENDED = [
+        'title_min'       => 15,
+        'title_max'       => 60,
+        'desc_min'        => 120,
+        'desc_max'        => 155,
+        'alias_max'       => 40,
+        'h1_max'          => 70,
+        'alt_max'         => 125,
+        'image_max_kb'    => 200,
+        'image_max_width' => 2000,
+    ];
+
+    public const RECOMMENDED_CHECKED = '2026-12-15';
+
+    /**
+     * Options whose value differs from the recommended value.
+     */
+    public static function getDeviations(): array
+    {
+        $params = ComponentHelper::getParams('com_compactseo');
+        $result = [];
+
+        foreach (self::RECOMMENDED as $key => $value) {
+            $current = $params->get($key, null);
+
+            if ($current !== null && $current !== '' && (int) $current !== $value) {
+                $result[$key] = ['current' => (int) $current, 'recommended' => $value];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * The rules used by the checks, from the component options.
+     */
+    public static function getRules(): array
+    {
+        $params = ComponentHelper::getParams('com_compactseo');
+
+        $stopwords = array_values(array_filter(array_map(
+            static fn ($w) => mb_strtolower(trim($w)),
+            explode(',', (string) $params->get('stopwords', 'de,het,een,en,van,voor,met,op,in,aan,bij,of,te,the,a,an,and,of,for,to,in,on'))
+        )));
+
+        return [
+            'titleMin'      => (int) $params->get('title_min', 15),
+            'titleMax'      => (int) $params->get('title_max', 60),
+            'descMin'       => (int) $params->get('desc_min', 120),
+            'descMax'       => (int) $params->get('desc_max', 155),
+            'aliasMax'      => (int) $params->get('alias_max', 40),
+            'h1Max'         => (int) $params->get('h1_max', 70),
+            'altMax'        => (int) $params->get('alt_max', 125),
+            'imageMaxKb'    => (int) $params->get('image_max_kb', 200),
+            'imageMaxWidth' => (int) $params->get('image_max_width', 2000),
+            'formatTipKb'   => (int) $params->get('format_tip_kb', 500),
+            'stopwords'     => array_values(array_unique($stopwords)),
+        ];
+    }
+
+    /**
+     * Installed version from the extension's manifest cache.
+     */
+    public static function getVersion(): string
+    {
+        $db    = Factory::getContainer()->get(DatabaseInterface::class);
+        $query = $db->getQuery(true)
+            ->select($db->quoteName('manifest_cache'))
+            ->from($db->quoteName('#__extensions'))
+            ->where($db->quoteName('element') . ' = ' . $db->quote('com_compactseo'))
+            ->where($db->quoteName('type') . ' = ' . $db->quote('component'));
+
+        $cache = json_decode((string) $db->setQuery($query)->loadResult(), true);
+
+        return (string) ($cache['version'] ?? '');
+    }
+
+    /**
+     * Absolute root URL of the website, with a trailing slash.
+     *
+     * In a web request this is Uri::root(); it is remembered in the component
+     * parameters, so command-line runs (scheduler via cron) can use it too.
+     */
+    public static function siteRoot(): string
+    {
+        $app    = Factory::getApplication();
+        $params = ComponentHelper::getParams('com_compactseo');
+
+        if ($app instanceof ConsoleApplication || !isset($_SERVER['HTTP_HOST'])) {
+            $stored = (string) $params->get('site_url', '');
+
+            return $stored !== '' ? rtrim($stored, '/') . '/' : rtrim(Uri::root(), '/') . '/';
+        }
+
+        $root = rtrim(Uri::root(), '/') . '/';
+
+        if ($params->get('site_url', '') !== $root) {
+            self::storeParams(['site_url' => $root]);
+        }
+
+        return $root;
+    }
+
+    /**
+     * Absolute SEF URL on the website for an internal link like index.php?Itemid=12.
+     */
+    public static function siteUrl(string $link): string
+    {
+        $path = Route::link('site', $link, false, Route::TLS_IGNORE, false);
+        $base = rtrim(Uri::root(true), '/');
+
+        // Strip the base path (and /administrator when called from the backend).
+        foreach ([$base . '/administrator/', $base . '/'] as $prefix) {
+            if ($prefix !== '/' && str_starts_with($path, $prefix)) {
+                $path = substr($path, \strlen($prefix));
+                break;
+            }
+        }
+
+        return self::siteRoot() . ltrim($path, '/');
+    }
+
+    /**
+     * Merge values into the stored component parameters.
+     */
+    public static function storeParams(array $values): void
+    {
+        $db    = Factory::getContainer()->get(DatabaseInterface::class);
+        $query = $db->getQuery(true)
+            ->select($db->quoteName(['extension_id', 'params']))
+            ->from($db->quoteName('#__extensions'))
+            ->where($db->quoteName('element') . ' = ' . $db->quote('com_compactseo'))
+            ->where($db->quoteName('type') . ' = ' . $db->quote('component'));
+        $row = $db->setQuery($query)->loadObject();
+
+        if (!$row) {
+            return;
+        }
+
+        $params = json_decode((string) $row->params, true) ?: [];
+        $params = array_merge($params, $values);
+
+        $query = $db->getQuery(true)
+            ->update($db->quoteName('#__extensions'))
+            ->set($db->quoteName('params') . ' = ' . $db->quote(json_encode($params)))
+            ->where($db->quoteName('extension_id') . ' = ' . (int) $row->extension_id);
+        $db->setQuery($query)->execute();
+
+        // Keep the cached parameters of this request in step.
+        $cached = ComponentHelper::getParams('com_compactseo');
+
+        foreach ($values as $key => $value) {
+            $cached->set($key, $value);
+        }
+    }
+
+    /**
+     * Normalise an image reference to a path relative to the site root,
+     * or return the original URL when the image is external.
+     *
+     * Joomla stores media field values like
+     * "images/foo.jpg#joomlaImage://local-images/foo.jpg?width=10&height=10".
+     */
+    public static function normaliseImagePath(string $src): string
+    {
+        $src = trim(html_entity_decode($src, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
+        if ($src === '') {
+            return '';
+        }
+
+        $hash = strpos($src, '#');
+
+        if ($hash !== false) {
+            $src = substr($src, 0, $hash);
+        }
+
+        // siteRoot() also works on the command line (scheduled task), where Uri::root() may be unusable.
+        $root = rtrim(self::siteRoot(), '/');
+        $base = rtrim((string) parse_url($root, PHP_URL_PATH), '/');
+
+        if (stripos($src, $root . '/') === 0) {
+            $src = substr($src, \strlen($root) + 1);
+        } elseif (preg_match('#^(https?:)?//#i', $src) || str_starts_with($src, 'data:')) {
+            return $src;
+        } elseif ($base !== '' && str_starts_with($src, $base . '/')) {
+            $src = substr($src, \strlen($base) + 1);
+        }
+
+        $query = strpos($src, '?');
+
+        if ($query !== false) {
+            $src = substr($src, 0, $query);
+        }
+
+        return ltrim(rawurldecode($src), '/');
+    }
+
+    /**
+     * Is this a path inside the site (not an external URL)?
+     */
+    public static function isLocal(string $path): bool
+    {
+        return $path !== '' && !preg_match('#^(https?:)?//#i', $path) && !str_starts_with($path, 'data:');
+    }
+
+    /**
+     * Read one attribute value from an HTML tag, null when it is absent.
+     */
+    public static function getAttribute(string $tag, string $name): ?string
+    {
+        if (preg_match('#\s' . preg_quote($name, '#') . '\s*=\s*("([^"]*)"|\'([^\']*)\'|([^\s>]+))#i', $tag, $m)) {
+            $value = $m[2] ?? '';
+
+            if (isset($m[3]) && $m[3] !== '') {
+                $value = $m[3];
+            } elseif (isset($m[4]) && $m[4] !== '') {
+                $value = $m[4];
+            }
+
+            return html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+
+        if (preg_match('#\s' . preg_quote($name, '#') . '(?=[\s/>])#i', $tag)) {
+            return '';
+        }
+
+        return null;
+    }
+
+    /**
+     * Other SEO extensions that are still installed and enabled (component or its system plugin).
+     * RSSEO and Route 66 can be imported on the SEO import tab; 4SEO cannot.
+     *
+     * @return  array  [['name' => 'RSSEO', 'import' => true], ...]
+     */
+    public static function otherSeoExtensions(): array
+    {
+        $known = [
+            'rsseo'   => ['name' => 'RSSEO', 'component' => 'com_rsseo', 'plugin' => 'rsseo', 'import' => true],
+            'route66' => ['name' => 'Route 66', 'component' => 'com_route66', 'plugin' => 'route66', 'import' => true],
+            'forseo'  => ['name' => '4SEO', 'component' => 'com_forseo', 'plugin' => 'forseo', 'import' => false],
+        ];
+
+        try {
+            $db   = Factory::getContainer()->get(DatabaseInterface::class);
+            $rows = $db->setQuery(
+                $db->getQuery(true)
+                    ->select($db->quoteName(['type', 'element', 'folder']))
+                    ->from($db->quoteName('#__extensions'))
+                    ->where($db->quoteName('enabled') . ' = 1')
+                    ->where($db->quoteName('element') . ' IN (' . implode(',', array_map([$db, 'quote'],
+                        array_merge(array_column($known, 'component'), array_column($known, 'plugin')))) . ')')
+            )->loadObjectList();
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        $found = [];
+
+        foreach ($known as $key => $ext) {
+            foreach ($rows as $row) {
+                if (($row->type === 'component' && $row->element === $ext['component'])
+                    || ($row->type === 'plugin' && $row->folder === 'system' && $row->element === $ext['plugin'])) {
+                    $found[$key] = ['name' => $ext['name'], 'import' => $ext['import']];
+                }
+            }
+        }
+
+        return array_values($found);
+    }
+}

@@ -1,0 +1,179 @@
+/* Compact SEO */
+.compactseo .cs-version { font-size: 1rem; }
+.compactseo .cs-search { min-width: 16rem; }
+.compactseo .cs-item { margin-bottom: 1rem; }
+.compactseo .cs-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.compactseo .cs-line {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr) 5.5rem 1.5rem 6.5rem;
+  grid-template-areas: "label control counter state save" ". msg msg msg msg";
+  align-items: center;
+  gap: .25rem .5rem;
+  padding: .35rem .25rem;
+  border-bottom: 1px solid var(--template-bg-dark-7, #e9ecef);
+}
+.compactseo .cs-line:last-child { border-bottom: 0; }
+.compactseo .cs-label { grid-area: label; margin: 0; }
+.compactseo .cs-control { grid-area: control; display: flex; gap: .5rem; align-items: center; }
+.compactseo .cs-control .cs-show { width: auto; flex: 0 0 auto; }
+.compactseo .cs-counter { grid-area: counter; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.compactseo .cs-counter.cs-full { font-weight: 700; }
+.compactseo .cs-state { grid-area: state; text-align: center; }
+.compactseo .cs-save { grid-area: save; white-space: nowrap; }
+.compactseo .cs-msg { grid-area: msg; display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-size: .85rem; }
+.compactseo .cs-msg:empty { display: none; }
+.compactseo .cs-issue.cs-error { color: var(--danger, #c52827); }
+.compactseo .cs-issue.cs-warn { color: #8a5b00; }
+.compactseo .cs-issue.cs-info { color: var(--gray-600, #6c757d); }
+.compactseo .cs-dirty { background: rgba(255, 193, 7, .12); }
+.compactseo .cs-saved { background: rgba(25, 135, 84, .15); transition: background .5s; }
+.compactseo .cs-deco { white-space: nowrap; display: flex; align-items: center; gap: .35rem; padding-left: 2.5em; margin-right: .25rem; }
+.compactseo .cs-deco .form-check-input { cursor: pointer; }
+.compactseo .cs-deco .form-check-label { cursor: pointer; }
+.compactseo .card.cs-item > .cs-head .cs-usage-info { color: #1c2025; margin-top: .15rem; font-weight: 400; }
+.compactseo .card.cs-item > .cs-head .cs-usage-info strong { font-size: inherit; font-weight: 600; }
+.compactseo .cs-thumb { width: 64px; height: 64px; object-fit: cover; border-radius: .25rem; background: #f1f1f1; display: inline-flex; align-items: center; justify-content: center; font-size: 1.5rem; }
+.compactseo .cs-file { flex: 1 1 20rem; min-width: 0; word-break: break-all; }
+.compactseo .cs-file-issues { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .1rem 1rem; word-break: normal; }
+.compactseo .cs-sm-list { max-height: 24rem; overflow: auto; margin: 0; padding-left: 2rem; word-break: break-all; }
+.compactseo .cs-sm-status li { margin-bottom: .5rem; }
+.compactseo details > summary { cursor: pointer; }
+.compactseo .cs-toast {
+  position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 1060;
+  padding: .75rem 1rem; border-radius: .35rem; color: #fff; background: #198754;
+  opacity: 0; transform: translateY(1rem); transition: opacity .2s, transform .2s; pointer-events: none;
+}
+.compactseo .cs-toast.show { opacity: 1; transform: none; }
+.compactseo .cs-toast.cs-toast-error { background: #c52827; }
+@media (max-width: 767.98px) {
+  .compactseo .cs-line {
+    grid-template-columns: minmax(0, 1fr) auto 1.5rem 6.5rem;
+    grid-template-areas: "label label label label" "control counter state save" "msg msg msg msg";
+  }
+}
+
+/* Badges with fixed, readable colours (template badge colours vary per site). */
+.compactseo .badge.cs-badge-plain { background: #f1f3f5 !important; color: #1c2025 !important; border: 1px solid #ced4da; }
+.compactseo .badge.cs-badge-info { background: #dbeafe !important; color: #0b3a75 !important; border: 1px solid #93c5fd; }
+.compactseo .badge.cs-badge-warn { background: #fff3cd !important; color: #5c4400 !important; border: 1px solid #ffda6a; }
+.compactseo .badge.cs-badge-dark { background: #343a40 !important; color: #fff !important; }
+.compactseo .badge.cs-badge-muted { background: #e2e3e5 !important; color: #41464b !important; }
+.compactseo .cs-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.compactseo .cs-control .cs-propose { flex: 0 0 auto; align-self: flex-start; }
+.compactseo .cs-ignore { font-size: .85rem; text-decoration: underline; vertical-align: baseline; }
+.compactseo .cs-is-ignored .cs-counter { opacity: .6; }
+
+.compactseo .cs-insitemap { display: flex; align-items: center; gap: .35rem; margin-right: .25rem; white-space: nowrap; }
+.compactseo .cs-insitemap .form-check-input:disabled + label { opacity: .6; }
+
+/* RSSEO import: always a visible square, empty or ticked */
+.compactseo .cs-rsseo-table .cs-rsseo-check { width: 1.25rem; height: 1.25rem; margin: 0; background-color: #fff; border: 2px solid #2a69b8; border-radius: .2rem; opacity: 1; cursor: pointer; }
+.compactseo .cs-rsseo-table .cs-rsseo-check:checked { background-color: #2a69b8; border-color: #2a69b8; }
+.compactseo .cs-rsseo-table .cs-rsseo-check:disabled { background-color: #f1f3f5; border-color: #adb5bd; cursor: not-allowed; }
+.compactseo .cs-rsseo-table tr.cs-rsseo-on > td { background-color: #eef4fb; }
+.compactseo .cs-rsseo-table tr.cs-rsseo-locked > td { color: #6c757d; }
+.compactseo .cs-rsseo-table tr.cs-rsseo-group > th { background: #f8f9fa; font-weight: 600; padding-top: .6rem; }
+.compactseo .cs-rsseo-mode { border: 2px solid #2a69b8; border-radius: .35rem; padding: .75rem 1rem; background: #fff; max-width: 60rem; }
+.compactseo .cs-rsseo-mode legend { float: none; width: auto; font-size: 1rem; font-weight: 600; padding: 0 .35rem; margin-bottom: .25rem; }
+.compactseo .cs-rsseo-mode .form-check + .form-check { margin-top: .35rem; }
+.compactseo .cs-rsseo-table td:nth-child(2) { min-width: 15rem; } .compactseo .cs-rsseo-table td:nth-child(2) a { white-space: nowrap; }
+
+/* Each item as one clear block: frame, bold title, lighter field labels */
+.compactseo .card.cs-item {
+  margin-bottom: 1.25rem;
+  border: 2px solid #8ea2b8 !important;
+  border-left: 5px solid #2a69b8 !important;
+  border-radius: .5rem;
+  box-shadow: 0 2px 6px rgba(20, 40, 70, .10);
+  overflow: hidden;
+}
+.compactseo .card.cs-item > .cs-head { background: #f3f6fa; border-bottom: 1px solid #d5dde6; padding: .6rem .9rem; }
+.compactseo .card.cs-item > .cs-head strong { font-size: 1.05rem; font-weight: 700; color: #1c2025; }
+.compactseo .card.cs-item > .card-body { padding: .35rem .9rem .5rem; }
+.compactseo .card.cs-item .cs-label { font-size: .85rem; font-weight: 400 !important; color: #000; line-height: 1.3; }
+.compactseo .cs-line { border-bottom-color: #eef1f4; }
+.compactseo .cs-usage { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1rem; color: #5a6470; padding: .6rem .25rem .1rem; border-top: 1px solid #eef1f4; }
+.compactseo .card-body > .cs-usage:first-child { border-top: 0; }
+.compactseo .cs-usage .cs-usage-info { flex: 1 1 20rem; }
+.compactseo .cs-usage .cs-usage-info strong { color: #1c2025; font-weight: 600; }
+.compactseo .cs-usage .cs-actions { margin-left: auto; }
+.compactseo .cs-rename-panel .cs-rename-form { padding: .6rem .9rem; background: #fbfcfd; border-bottom: 1px solid #d5dde6; }
+.compactseo .cs-usage + .cs-line { padding-top: .2rem; }
+.compactseo .cs-rename-group { max-width: 36rem; }
+.compactseo .cs-issue.cs-busy { color: var(--primary, #1f3c66); font-weight: 600; flex-basis: 100%; }
+.compactseo .cs-issue.cs-busy::before { content: ""; display: inline-block; width: .8em; height: .8em; margin-right: .4em; vertical-align: -.1em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: cs-spin .75s linear infinite; }
+@keyframes cs-spin { to { transform: rotate(360deg); } }
+.compactseo .cs-disk { width: 1.35em; height: 1.35em; fill: currentColor; vertical-align: -.3em; margin-right: .2em; }
+/* Tab bar at the top with the version label on the same line; filter bar under the tabs. */
+.compactseo { position: relative; }
+.compactseo .cs-version { position: absolute; top: 0; right: 0; height: 3rem; display: flex; align-items: center; z-index: 1; }
+.compactseo joomla-tab > [role="tablist"] { padding-right: 11rem; }
+.compactseo .cs-filterbar { padding: 1rem 1rem .25rem; background: var(--body-bg, #fff); }
+.compactseo:not(.cs-tabs-ready) .cs-filterbar { margin-bottom: 1rem; padding: 0; }
+@media (max-width: 767.98px) {
+  .compactseo .cs-version { position: static; height: auto; justify-content: flex-end; margin-bottom: .5rem; }
+}
+/* Pagination */
+.compactseo .cs-limit .form-select { width: auto; }
+.compactseo .cs-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-top: 1rem; }
+.compactseo .cs-pager:empty { display: none; }
+.compactseo .cs-pager .page-link { min-width: 2.2rem; text-align: center; }
+/* Thumbnail opens a large preview */
+.compactseo .cs-thumb-btn { position: relative; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: .25rem; flex: 0 0 auto; }
+.compactseo .cs-thumb-btn:hover .cs-thumb, .compactseo .cs-thumb-btn:focus-visible .cs-thumb { outline: 2px solid var(--primary, #1f3c66); outline-offset: 1px; }
+.compactseo .cs-thumb-zoom { position: absolute; right: 3px; bottom: 3px; padding: 3px; font-size: .7rem; line-height: 1; color: #fff; background: rgba(0, 0, 0, .6); border-radius: .2rem; }
+.cs-preview { padding: 0; border: 0; border-radius: .5rem; max-width: min(92vw, 1400px); max-height: 92vh; box-shadow: 0 1rem 3rem rgba(0, 0, 0, .4); }
+.cs-preview::backdrop { background: rgba(0, 0, 0, .7); cursor: zoom-out; }
+.cs-preview-box { display: flex; flex-direction: column; gap: .5rem; padding: 1rem; }
+.cs-preview-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.cs-preview-box img { display: block; max-width: 100%; max-height: calc(92vh - 8rem); margin: 0 auto; object-fit: contain; background: repeating-conic-gradient(#eee 0% 25%, #fff 0% 50%) 0 0 / 16px 16px; }
+.cs-preview-path { word-break: break-all; }
+.compactseo button.cs-thumb-btn, .compactseo button.cs-thumb-btn .cs-thumb { cursor: zoom-in; }
+/* Image lines: messages start under the alt field, not under the "Decoration only" switch. */
+.compactseo .cs-line .cs-control .cs-deco { flex: 0 0 var(--cs-deco-w, 11rem); width: var(--cs-deco-w, 11rem); }
+.compactseo .cs-line:has(.cs-deco) .cs-msg { padding-left: calc(var(--cs-deco-w, 11rem) + .75rem); }
+@media (max-width: 767.98px) {
+  .compactseo .cs-line:has(.cs-deco) .cs-msg { padding-left: 0; }
+}
+/* Messages under an item: stay until closed */
+.compactseo .cs-card-notices { display: flex; flex-direction: column; gap: .5rem; padding: .75rem 1rem; border-top: 1px solid #e3e8ee; }
+.compactseo .cs-card-notices.cs-notices-top { border-top: 0; border-bottom: 1px solid #e3e8ee; }
+.compactseo .cs-card-notices .alert { font-size: .9rem; padding-top: .6rem; padding-bottom: .6rem; }
+.compactseo .cs-card-notices .alert .btn-close { padding: .85rem 1rem; }
+/* Readability: clearly visible field borders */
+.compactseo .card.cs-item .cs-value,
+.compactseo .card.cs-item .cs-show,
+.compactseo .card.cs-item .cs-rename-input { border: 2px solid #6b7682; }
+.compactseo .card.cs-item .cs-value:focus,
+.compactseo .card.cs-item .cs-show:focus,
+.compactseo .card.cs-item .cs-rename-input:focus { border-color: var(--primary, #1f3c66); }
+.compactseo .card.cs-item .cs-value:disabled { border-color: #b8c0c8; }
+.compactseo .card.cs-item .cs-deco .form-check-label { color: #000; }
+/* Messages under an item: filled colour, white text, clear white close cross */
+.compactseo .cs-card-notices .alert { color: #fff; border: 0; font-weight: 500; }
+.compactseo .cs-card-notices .alert-success { background: #2f7d32; }
+.compactseo .cs-card-notices .alert-danger { background: #b3261e; }
+.compactseo .cs-card-notices .alert-warning { background: #9a5b00; }
+.compactseo .cs-card-notices .alert .btn-close { filter: invert(1) grayscale(100%) brightness(200%); opacity: 1; }
+.compactseo .cs-card-notices .alert .btn-close:hover, .compactseo .cs-card-notices .alert .btn-close:focus-visible { outline: 2px solid #fff; outline-offset: -4px; border-radius: .2rem; }
+
+/* Page out of the sitemap or noindex: checks do not count */
+.compactseo .cs-exempt-note { padding: .6rem 1rem; background: #eef3f8; border-bottom: 1px solid #e3e8ee; color: #000; font-size: .9rem; }
+
+/* Progress of an import: stays in view while the page scrolls */
+.compactseo .cs-progress { position: sticky; top: .5rem; z-index: 5; margin: 0 0 1rem; padding: .75rem 1rem; background: #fff; border: 2px solid #6b7682; border-radius: .375rem; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.compactseo .cs-progress-text { font-weight: 600; color: #000; margin-bottom: .4rem; }
+.compactseo .cs-progress .progress { height: 1.1rem; }
+.compactseo .cs-progress-item { color: #000; margin-top: .35rem; min-height: 1.2em; }
+
+/* Image: "Rename" with "Ignore" under it, in the action column */
+.compactseo .cs-file-actions { display: flex; flex-direction: column; gap: .5rem; align-items: stretch; }
+.compactseo .cs-file-actions:not(:has(.btn)) { display: none; }
+.compactseo .cs-file-ignore:empty { display: none; }
+.compactseo .cs-file-ignore .btn { width: 100%; }
+.compactseo .cs-head .cs-actions { align-items: flex-start; }
+.compactseo .cs-file-ignore .btn.cs-ignore { text-decoration: none; }
+.compactseo .cs-file-issues .cs-issue strong { font-size: inherit; }
+.compactseo .cs-system-switch { display: flex; align-items: center; gap: .4rem; }
+.compactseo .cs-system-switch .form-check-label { color: #000; }
+.compactseo .cs-file-issues > li { font-size: .85rem; }

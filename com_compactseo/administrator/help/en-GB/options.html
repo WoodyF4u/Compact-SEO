@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compact SEO: options</title>
+<link rel="stylesheet" href="../../../../../media/com_compactseo/css/help.css">
+</head>
+<body>
+<header><h1>Compact SEO: options</h1></header>
+<main>
+<p>These options set the limits Compact SEO uses to check titles, descriptions, aliases, headings and images. Last checked against Google's guidance: 2026-12-15.</p>
+
+<h2>Rules per page</h2>
+<ul>
+<li><strong>Page title (15–60 characters):</strong> Google sets no hard limit but truncates to the screen width; up to about 60 characters usually stays fully visible. Unique per page. Source: <a href="https://developers.google.com/search/docs/appearance/title-link" target="_blank" rel="noopener">Google: title links</a>.</li>
+<li><strong>Meta description (120–155 characters):</strong> no hard limit, but truncated; this range usually fits. Unique per page. Source: <a href="https://developers.google.com/search/docs/appearance/snippet" target="_blank" rel="noopener">Google: snippets</a>.</li>
+<li><strong>Alias (max. 40 characters):</strong> short and readable, lowercase with hyphens, no years or stop words. Readability rule, not a hard limit: Joomla and Google have no maximum. A longer alias therefore gives an orange warning, not a red error.</li>
+<li><strong>H1 (max. 70 characters):</strong> one clear heading per page. Readability rule.</li>
+</ul>
+
+<h2>Rules for images</h2>
+<ul>
+<li><strong>Alt text (max. 125 characters):</strong> briefly describe what is shown. Source: <a href="https://developers.google.com/search/docs/appearance/google-images" target="_blank" rel="noopener">Google: images</a>.</li>
+<li><strong>File size (max. 200 KB) and width (max. 2000 px):</strong> practical limits for a fast page. Source: <a href="https://developers.google.com/search/docs/appearance/core-web-vitals" target="_blank" rel="noopener">Google: Core Web Vitals</a>.</li>
+</ul>
+
+<h2>Recommended values</h2>
+<p>Below each number you see the recommended value and the date it was checked against Google's documentation. Compact SEO never changes your own values. When a new version of Compact SEO brings new recommendations, you see them here as a suggestion with the <em>Use recommended value</em> button, and the main screen tells you a suggestion is waiting.</p>
+
+<h2>Sitemap</h2>
+<ul>
+<li><strong>Split sitemap:</strong> by default everything is in one <code>sitemap.xml</code>. Choose Yes to make it an index with <code>sitemap-pages.xml</code> and <code>sitemap-articles.xml</code> (only useful for large sites; above 50,000 URLs this happens automatically). Child files that are no longer needed are removed automatically.</li>
+<li><strong>Update automatically after saving:</strong> the <em>System - Compact SEO</em> plugin rebuilds the sitemap when an article, menu item or category is saved, (un)published or deleted. It starts working after you have created the sitemap once yourself.</li>
+<li><strong>Scheduled task (optional):</strong> System › Scheduled Tasks › New › <em>Compact SEO: update sitemap</em>. Useful when content also changes outside Joomla.</li>
+<li>Google fetches the sitemap regularly by itself; submit <code>sitemap.xml</code> once in Search Console. Source: <a href="https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap" target="_blank" rel="noopener">Google: build a sitemap</a>.</li>
+<li><strong>Which files?</strong> By default Compact SEO writes one file: <code>sitemap.xml</code> with all pages. When <em>Split sitemap</em> is on in Options, or the site has more than 50,000 URLs (Google's limit per file), <code>sitemap.xml</code> becomes an <em>index</em>: a short list pointing to <code>sitemap-pages.xml</code> (menu items) and <code>sitemap-articles.xml</code> (articles without their own menu item). Those files then belong together. When you go back to one file, Compact SEO removes the child files the next time it builds the sitemap.</li>
+<li><strong>Search Console:</strong> submit only <code>sitemap.xml</code>, also when it is an index: Google finds the child files by itself. If Search Console still lists old separate sitemaps that no longer exist (e.g. <code>sitemap-pages.xml</code> or one from another extension), remove them there. You do not need to resubmit after every change: Google fetches the sitemap regularly by itself.</li>
+</ul>
+<h2>AI suggestions</h2>
+<ul>
+<li><strong>Gemini API key:</strong> create a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>: sign in with a Google account, click <em>Create API key</em> and copy the key. Paste it here and click Save. An <em>AI suggestion</em> button then appears next to every page title and meta description.</li>
+<li><strong>Cost:</strong> a free key costs nothing; Google does apply a limit per minute and per day. When it is reached, Compact SEO tells you so.</li>
+<li><strong>Busy at Google:</strong> when Google reports that the model is overloaded, Compact SEO tries once more after 2 seconds and then moves on to the other free models (3.1 Flash-Lite, 2.5 Flash, 3.5 Flash). Meanwhile the line shows what is happening, for example <em>Google is busy. New attempt 2 of 2…</em>. When the suggestion comes from another model, the line says so. When nothing works, the message stays at the line until you change the field.</li>
+<li><strong>Privacy:</strong> something is only sent to Google when you click an AI button: the title and text of that item, and for images the image itself (made smaller, at most 1024 pixels) with the text around it. On the free tier Google may use that text and image to improve its products, so do not use the button for confidential images. The key stays on the server.</li>
+<li><strong>Model:</strong> Gemini 3.1 Flash-Lite by default: fast, with the highest free limit and overloaded least often. Gemini 3.5 Flash sometimes writes slightly better texts, but is often too busy on the free tier. Source: <a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener">Google: Gemini pricing and free tier</a> (last checked 16-12-2026).</li>
+</ul>
+</main>
+</body>
+</html>

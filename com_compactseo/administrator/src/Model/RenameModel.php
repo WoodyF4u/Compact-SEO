@@ -1,0 +1,497 @@
+<?php
+
+/**
+ * @package     Compact SEO
+ * @copyright   (C) 2026 Wouter (Woody F4u)
+ * @license     GNU General Public License version 2 or later
+ */
+
+namespace CompactSeo\Component\CompactSeo\Administrator\Model;
+
+use CompactSeo\Component\CompactSeo\Administrator\Helper\SeoHelper;
+use Joomla\CMS\Component\ComponentHelper;
+use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
+use Joomla\CMS\MVC\Model\BaseDatabaseModel;
+
+\defined('_JEXEC') or die;
+
+/**
+ * Rename an image file and update every place on the site that points to it.
+ */
+class RenameModel extends BaseDatabaseModel
+{
+    /**
+     * Where Joomla keeps image paths: table => [plain text columns, JSON columns].
+     */
+    private const COLUMNS = [
+        '#__content'         => [['introtext', 'fulltext'], ['images', 'urls', 'attribs']],
+        '#__categories'      => [['description'], ['params']],
+        '#__modules'         => [['content'], ['params']],
+        '#__menu'            => [[], ['params']],
+        '#__fields_values'   => [['value'], []],
+        '#__contact_details' => [['image', 'misc'], ['params']],
+        '#__tags'            => [['description'], ['images']],
+        '#__banners'         => [[], ['params']],
+    ];
+
+    /**
+     * @param   string  $path  Current path relative to the site root, e.g. images/a/Foto 1.JPG
+     * @param   string  $base  New name without extension, e.g. rode-fiets
+     *
+     * @return  array  ['path' => new path, 'url' => new URL, 'rows' => number of updated records]
+     */
+    public function rename(string $path, string $base): array
+    {
+        $path = ltrim(str_replace('\\', '/', $path), '/');
+        $base = trim($base);
+        $ext  = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+
+        if (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $base) || \strlen($base) > 120) {
+            throw new \RuntimeException(Text::_('COM_COMPACTSEO_RENAME_INVALID'));
+        }
+
+        // Only files inside the image folder may be renamed.
+        $folder = trim((string) ComponentHelper::getParams('com_compactseo')->get('image_folder', 'images'), '/');
+        $root   = realpath(JPATH_ROOT . '/' . $folder);
+        $old    = realpath(JPATH_ROOT . '/' . $path);
+
+        if (!$root || !$old || !is_file($old) || !str_starts_with($old, $root . DIRECTORY_SEPARATOR)) {
+            throw new \RuntimeException(Text::_('COM_COMPACTSEO_RENAME_NOT_FOUND'));
+        }
+
+        $dir     = \dirname($path);
+        $newPath = ($dir === '.' ? '' : $dir . '/') . $base . ($ext !== '' ? '.' . $ext : '');
+
+        if ($newPath === $path) {
+            throw new \RuntimeException(Text::_('COM_COMPACTSEO_RENAME_SAME'));
+        }
+
+        $new = \dirname($old) . DIRECTORY_SEPARATOR . basename($newPath);
+
+        // On a case-insensitive disk "Foto.png" and "foto.png" are the same file: that is fine.
+        if (file_exists($new) && strcasecmp($new, $old) !== 0) {
+            throw new \RuntimeException(Text::sprintf('COM_COMPACTSEO_RENAME_EXISTS', basename($newPath)));
+        }
+
+        // Via a temporary name, so a change in letter case also works on such disks.
+        $tmp = $old . '.cs-rename';
+
+        if (!@rename($old, $tmp) || !@rename($tmp, $new)) {
+            @rename($tmp, $old);
+            throw new \RuntimeException(Text::sprintf('COM_COMPACTSEO_RENAME_FAILED', basename($path)));
+        }
+
+        try {
+            $rows = $this->updateReferences($path, $newPath);
+        } catch (\Throwable $e) {
+            @rename($new, $tmp);
+            @rename($tmp, $old);
+            throw $e;
+        }
+
+        // Visitors and search engines that still use the old address are sent on (301).
+        $redirect = 'off';
+
+        if ((int) ComponentHelper::getParams('com_compactseo')->get('rename_redirect', 1)) {
+            try {
+                $redirect = $this->addRedirect($path, $newPath) ? 'created' : 'no_htaccess';
+
+                if ($redirect === 'created' && $this->adminToolsConfig() !== null) {
+                    $redirect = 'created_admintools';
+                }
+            } catch (\Throwable $e) {
+                $redirect = 'failed';
+            }
+        }
+
+        return [
+            'redirect' => $redirect,
+            'path' => $newPath,
+            'name' => basename($newPath),
+            'url'  => SeoHelper::siteRoot() . implode('/', array_map('rawurlencode', explode('/', $newPath))),
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * Replace the old path by the new one in all known places. Returns the number of changed records.
+     */
+    public function updateReferences(string $oldPath, string $newPath): int
+    {
+        $pairs = $this->variants($oldPath, $newPath);
+        $db    = $this->getDatabase();
+        $total = 0;
+
+        foreach (self::COLUMNS as $table => [$textCols, $jsonCols]) {
+            $cols = array_merge($textCols, $jsonCols);
+
+            try {
+                $keys    = $table === '#__fields_values' ? ['field_id', 'item_id'] : ['id'];
+                $query   = $db->getQuery(true)
+                    ->select($db->quoteName(array_merge($keys, $cols)))
+                    ->from($db->quoteName($table));
+                $likes   = [];
+
+                foreach ($cols as $col) {
+                    foreach ($pairs as [$from]) {
+                        // Paths in JSON may have escaped slashes; match on the file name only.
+                        $likes[] = $db->quoteName($col) . ' LIKE ' . $db->quote('%' . $db->escape(basename($from), true) . '%', false);
+                    }
+                }
+
+                $rows = $db->setQuery($query->where('(' . implode(' OR ', $likes) . ')'))->loadObjectList();
+            } catch (\Throwable $e) {
+                // Table not present on this site (e.g. component removed).
+                continue;
+            }
+
+            foreach ($rows as $row) {
+                $changes = [];
+
+                foreach ($cols as $col) {
+                    $value = (string) $row->$col;
+                    $json  = json_decode($value);
+                    $isJson = \is_object($json) || \is_array($json);
+
+                    // JSON columns are always JSON; a text column may hold JSON too (e.g. a media field value).
+                    if (\in_array($col, $jsonCols, true) && !$isJson) {
+                        continue;
+                    }
+
+                    $changed = false;
+                    $new     = $isJson
+                        ? (string) json_encode($this->walk($json, $pairs, $changed), JSON_UNESCAPED_UNICODE)
+                        : $this->replace($value, $pairs, $changed);
+
+                    if ($changed) {
+                        $changes[$col] = $new;
+                    }
+                }
+
+                if (!$changes) {
+                    continue;
+                }
+
+                $update = $db->getQuery(true)->update($db->quoteName($table));
+
+                foreach ($changes as $col => $value) {
+                    $update->set($db->quoteName($col) . ' = ' . $db->quote($value));
+                }
+
+                foreach ($keys as $key) {
+                    $update->where($db->quoteName($key) . ' = ' . $db->quote((string) $row->$key));
+                }
+
+                // A custom field can have several values for one item: change only this one.
+                if ($table === '#__fields_values') {
+                    $update->where($db->quoteName('value') . ' = ' . $db->quote((string) $row->value));
+                }
+
+                $db->setQuery($update)->execute();
+                $total++;
+            }
+        }
+
+        // Ignored checks on the file follow the new name.
+        $update = $db->getQuery(true)
+            ->update($db->quoteName('#__compactseo_ignore'))
+            ->set($db->quoteName('field') . ' = ' . $db->quote(IgnoreModel::fileField($newPath)))
+            ->where($db->quoteName('type') . ' = ' . $db->quote('file'))
+            ->where($db->quoteName('field') . ' = ' . $db->quote(IgnoreModel::fileField($oldPath)));
+
+        try {
+            $db->setQuery($update)->execute();
+        } catch (\Throwable $e) {
+            // Table missing: nothing to update.
+        }
+
+        return $total;
+    }
+
+    public const HTACCESS_BEGIN = '# BEGIN Compact SEO - image redirects (301)';
+    public const HTACCESS_END   = '# END Compact SEO - image redirects';
+
+    /**
+     * Add "Redirect 301 old new" to the Compact SEO block at the top of .htaccess.
+     *
+     * Image files are served by the web server itself, so a redirect in .htaccess
+     * works even when Joomla never sees the request. Returns false when the site
+     * has no .htaccess (e.g. nginx, or htaccess.txt not renamed).
+     */
+    public function addRedirect(string $oldPath, string $newPath): bool
+    {
+        $file = JPATH_ROOT . '/.htaccess';
+
+        if (!is_file($file)) {
+            return false;
+        }
+
+        $base  = '/' . trim((string) parse_url(SeoHelper::siteRoot(), PHP_URL_PATH), '/');
+        $base  = rtrim($base, '/') . '/';
+        $from  = $base . $oldPath;
+        $to    = $base . $newPath;
+        $rules = $this->readRedirects();
+
+        // No chains: earlier redirects to the old name now go straight to the new one.
+        foreach ($rules as $source => $target) {
+            if ($target === $from) {
+                $rules[$source] = $to;
+            }
+        }
+
+        // Renamed back to an old name: that address exists again, so drop its redirect.
+        unset($rules[$to]);
+        $rules[$from] = $to;
+
+        foreach ($rules as $source => $target) {
+            if ($source === $target) {
+                unset($rules[$source]);
+            }
+        }
+
+        $this->writeRedirects($rules);
+
+        return true;
+    }
+
+    /**
+     * Tidy the redirect block: drop rules whose new file no longer exists (deleted, moved)
+     * and rules whose old address holds a file again (the redirect would hide it).
+     * Runs in the background; returns the number of rules removed.
+     */
+    public function cleanRedirects(): int
+    {
+        if (!is_file(JPATH_ROOT . '/.htaccess')) {
+            return 0;
+        }
+
+        $rules = $this->readRedirects();
+
+        if (!$rules) {
+            return 0;
+        }
+
+        // May run from another screen (Media Manager, scheduler): the comment line needs our language.
+        Factory::getApplication()->getLanguage()->load('com_compactseo', JPATH_ADMINISTRATOR . '/components/com_compactseo');
+
+        $base  = '/' . trim((string) parse_url(SeoHelper::siteRoot(), PHP_URL_PATH), '/');
+        $base  = rtrim($base, '/') . '/';
+        $local = function (string $url) use ($base): string {
+            $path = str_starts_with($url, $base) ? substr($url, \strlen($base)) : ltrim($url, '/');
+
+            return JPATH_ROOT . '/' . rawurldecode($path);
+        };
+        $keep  = array_filter($rules, fn ($target, $source) => is_file($local($target)) && !is_file($local($source)), ARRAY_FILTER_USE_BOTH);
+        $gone  = \count($rules) - \count($keep);
+
+        if ($gone > 0) {
+            $this->writeRedirects($keep);
+        }
+
+        return $gone;
+    }
+
+    /**
+     * Current redirects in our block: old path => new path.
+     */
+    public function readRedirects(): array
+    {
+        $file    = JPATH_ROOT . '/.htaccess';
+        $content = is_file($file) ? (string) file_get_contents($file) : '';
+        $rules   = [];
+
+        if (preg_match('#' . preg_quote(self::HTACCESS_BEGIN, '#') . '(.*?)' . preg_quote(self::HTACCESS_END, '#') . '#s', $content, $m)) {
+            preg_match_all('#^\s*Redirect\s+301\s+"([^"]+)"\s+"([^"]+)"\s*$#m', $m[1], $lines, PREG_SET_ORDER);
+
+            foreach ($lines as $line) {
+                $rules[$line[1]] = $line[2];
+            }
+        }
+
+        return $rules;
+    }
+
+    private function redirectBlock(array $rules): string
+    {
+        if (!$rules) {
+            return '';
+        }
+
+        $block = self::HTACCESS_BEGIN . "\n"
+            . '# ' . str_replace(["\r", "\n"], ' ', Text::_('COM_COMPACTSEO_HTACCESS_COMMENT')) . "\n"
+            . "<IfModule mod_alias.c>\n";
+
+        foreach ($rules as $source => $target) {
+            $block .= 'Redirect 301 "' . str_replace('"', '', $source) . '" "' . str_replace('"', '', $target) . "\"\n";
+        }
+
+        return $block . "</IfModule>\n" . self::HTACCESS_END . "\n";
+    }
+
+    /**
+     * Put our block in $text: in place of an existing one, otherwise at the top.
+     */
+    private function placeBlock(string $text, string $block): string
+    {
+        $pattern = '#' . preg_quote(self::HTACCESS_BEGIN, '#') . '.*?' . preg_quote(self::HTACCESS_END, '#') . '\R?#s';
+
+        if (preg_match($pattern, $text)) {
+            // Replace the first block, drop any further copies.
+            $first = true;
+
+            return (string) preg_replace_callback($pattern, function () use (&$first, $block) {
+                $out   = $first ? $block : '';
+                $first = false;
+
+                return $out;
+            }, $text);
+        }
+
+        return $block === '' ? $text : $block . ($text !== '' ? "\n" . ltrim($text) : '');
+    }
+
+    private function writeRedirects(array $rules): void
+    {
+        $file  = JPATH_ROOT . '/.htaccess';
+        $block = $this->redirectBlock($rules);
+
+        // Admin Tools' .htaccess Maker rewrites the whole file: keep its settings in step,
+        // so the rules come back every time it creates a new .htaccess.
+        $this->updateAdminTools($block);
+
+        $content = $this->placeBlock((string) file_get_contents($file), $block);
+
+        if (!is_writable($file)) {
+            throw new \RuntimeException(Text::sprintf('COM_COMPACTSEO_ERROR_WRITE', '.htaccess'));
+        }
+
+        $perms = fileperms($file) & 0777;
+
+        if (file_put_contents($file . '.cs-tmp', $content) === false || !@chmod($file . '.cs-tmp', $perms) || !rename($file . '.cs-tmp', $file)) {
+            @unlink($file . '.cs-tmp');
+            throw new \RuntimeException(Text::sprintf('COM_COMPACTSEO_ERROR_WRITE', '.htaccess'));
+        }
+    }
+
+    /**
+     * Is Akeeba Admin Tools' .htaccess Maker in use? Its settings are in #__admintools_storage
+     * (key "cparams", JSON) under "htconfig" as base64-encoded JSON.
+     */
+    public function adminToolsConfig(): ?array
+    {
+        $db = $this->getDatabase();
+
+        try {
+            $json = $db->setQuery(
+                $db->getQuery(true)
+                    ->select($db->quoteName('value'))
+                    ->from($db->quoteName('#__admintools_storage'))
+                    ->where($db->quoteName('key') . ' = ' . $db->quote('cparams'))
+            )->loadResult();
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        $cparams = json_decode((string) $json, true);
+
+        if (!\is_array($cparams) || empty($cparams['htconfig'])) {
+            return null;
+        }
+
+        $config = json_decode((string) base64_decode((string) $cparams['htconfig'], true), true);
+
+        return \is_array($config) ? ['cparams' => $cparams, 'config' => $config] : null;
+    }
+
+    /**
+     * Put our block in Admin Tools' "Custom .htaccess rules at the top of the file". Returns true when done.
+     */
+    public function updateAdminTools(string $block): bool
+    {
+        $at = $this->adminToolsConfig();
+
+        if ($at === null) {
+            return false;
+        }
+
+        $custhead = $this->placeBlock(str_replace("\r\n", "\n", (string) ($at['config']['custhead'] ?? '')), $block);
+        $custhead = rtrim($custhead, "\n");
+
+        if ($custhead === rtrim((string) ($at['config']['custhead'] ?? ''), "\n")) {
+            return true;
+        }
+
+        $at['config']['custhead']  = $custhead;
+        $at['cparams']['htconfig'] = base64_encode((string) json_encode($at['config']));
+
+        $db = $this->getDatabase();
+        $db->setQuery(
+            $db->getQuery(true)
+                ->update($db->quoteName('#__admintools_storage'))
+                ->set($db->quoteName('value') . ' = ' . $db->quote((string) json_encode($at['cparams'])))
+                ->where($db->quoteName('key') . ' = ' . $db->quote('cparams'))
+        )->execute();
+
+        return true;
+    }
+
+    /**
+     * Old => new pairs: as typed, URL-encoded, and the "local-images/..." form in Joomla's media field.
+     */
+    private function variants(string $old, string $new): array
+    {
+        $encode = static fn ($p) => implode('/', array_map('rawurlencode', explode('/', $p)));
+        $pairs  = [[$old, $new], [$encode($old), $encode($new)], [str_replace(' ', '%20', $old), str_replace(' ', '%20', $new)]];
+
+        if (str_starts_with($old, 'images/')) {
+            $pairs[] = ['local-images/' . substr($old, 7), 'local-images/' . substr($new, 7)];
+            $pairs[] = ['local-images/' . $encode(substr($old, 7)), 'local-images/' . $encode(substr($new, 7))];
+        }
+
+        $unique = [];
+
+        foreach ($pairs as $pair) {
+            $unique[$pair[0]] = $pair;
+        }
+
+        return array_values($unique);
+    }
+
+    private function replace(string $text, array $pairs, bool &$changed): string
+    {
+        foreach ($pairs as [$from, $to]) {
+            // Whole path only: not part of a longer name or of another folder name.
+            $result = preg_replace('#(?<![\w.\-])' . preg_quote($from, '#') . '(?![\w.\-])#u', addcslashes($to, '\\$'), $text);
+
+            if ($result !== null && $result !== $text) {
+                $text    = $result;
+                $changed = true;
+            }
+        }
+
+        return $text;
+    }
+
+    /**
+     * Replace in every string of decoded JSON, keeping objects as objects.
+     */
+    private function walk(mixed $data, array $pairs, bool &$changed): mixed
+    {
+        if (\is_string($data)) {
+            return $this->replace($data, $pairs, $changed);
+        }
+
+        if (\is_array($data)) {
+            foreach ($data as $key => $value) {
+                $data[$key] = $this->walk($value, $pairs, $changed);
+            }
+        } elseif (\is_object($data)) {
+            foreach (get_object_vars($data) as $key => $value) {
+                $data->$key = $this->walk($value, $pairs, $changed);
+            }
+        }
+
+        return $data;
+    }
+}
