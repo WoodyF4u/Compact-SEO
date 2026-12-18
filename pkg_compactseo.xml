@@ -10,6 +10,9 @@
 	<description>Compact SEO: overzicht en bewerken van paginatitel, meta-omschrijving, alias en H1, controle van afbeeldingen en een automatisch bijgewerkte XML-sitemap.</description>
 	<scriptfile>pkg_script.php</scriptfile>
 	<blockChildUninstall>true</blockChildUninstall>
+	<updateservers>
+		<server type="extension" priority="1" name="Compact SEO">https://github.com/WoodyF4u/Compact-SEO/releases/latest/download/updates.xml</server>
+	</updateservers>
 	<files folder="packages">
 		<file type="component" id="com_compactseo">com_compactseo.zip</file>
 		<file type="plugin" id="compactseo" group="system">plg_system_compactseo.zip</file>

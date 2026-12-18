@@ -38,4 +38,32 @@ OUT="$ROOT/dist/pkg_compactseo-$VERSION.zip"
 rm -f "$OUT"
 (cd "$BUILD" && zip -qrX "$OUT" pkg_compactseo.xml pkg_script.php packages)
 
-echo "Built $OUT"
+# Update information for Joomla's update system (and site monitors). The package manifest points to
+# https://github.com/<owner>/<repo>/releases/latest/download/updates.xml, so this file is attached to every release.
+REPO="${GITHUB_REPOSITORY:-WoodyF4u/Compact-SEO}"
+TAG="${RELEASE_TAG:-v$VERSION}"
+SHA512="$(sha512sum "$OUT" | cut -d' ' -f1)"
+cat > "$ROOT/dist/updates.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<updates>
+	<update>
+		<name>Compact SEO</name>
+		<description>Compact SEO $VERSION</description>
+		<element>pkg_compactseo</element>
+		<type>package</type>
+		<client>site</client>
+		<version>$VERSION</version>
+		<infourl title="Compact SEO $VERSION">https://github.com/$REPO/releases/tag/$TAG</infourl>
+		<downloads>
+			<downloadurl type="full" format="zip">https://github.com/$REPO/releases/download/$TAG/pkg_compactseo-$VERSION.zip</downloadurl>
+		</downloads>
+		<sha512>$SHA512</sha512>
+		<maintainer>Wouter (Woody F4u)</maintainer>
+		<maintainerurl>https://github.com/$REPO</maintainerurl>
+		<targetplatform name="joomla" version="(5|6)\..*"/>
+		<php_minimum>8.1</php_minimum>
+	</update>
+</updates>
+XML
+
+echo "Built $OUT and dist/updates.xml"
