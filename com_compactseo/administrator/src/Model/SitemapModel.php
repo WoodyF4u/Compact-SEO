@@ -353,6 +353,50 @@ class SitemapModel extends BaseDatabaseModel
         return htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
     }
 
+    /**
+     * Address of one menu item, as the sitemap writes it (the home page gives the site root).
+     */
+    public function pageUrl(int $id): ?string
+    {
+        $db  = $this->getDatabase();
+        $row = $db->setQuery($db->getQuery(true)
+            ->select($db->quoteName(['id', 'home', 'language']))
+            ->from($db->quoteName('#__menu'))
+            ->where($db->quoteName('id') . ' = ' . $id))->loadObject();
+
+        if (!$row) {
+            return null;
+        }
+
+        return (int) $row->home ? $this->homeUrl((string) $row->language) : $this->siteUrl('index.php?Itemid=' . (int) $row->id);
+    }
+
+    /**
+     * Address of one article, as the sitemap writes it.
+     */
+    public function articleUrl(int $id, string $alias, int $catid, string $language): string
+    {
+        return $this->siteUrl(RouteHelper::getArticleRoute($id . ':' . $alias, $catid, $language ?: '*'));
+    }
+
+    /**
+     * Page addresses in the sitemap files on disk (the state before a rebuild).
+     */
+    public function fileUrls(): array
+    {
+        $urls = [];
+
+        foreach (glob(JPATH_ROOT . '/sitemap*.xml') ?: [] as $file) {
+            if (preg_match_all('#<url>\s*<loc>([^<]+)</loc>#', (string) file_get_contents($file), $m)) {
+                foreach ($m[1] as $loc) {
+                    $urls[html_entity_decode($loc, ENT_QUOTES | ENT_XML1, 'UTF-8')] = true;
+                }
+            }
+        }
+
+        return array_keys($urls);
+    }
+
     private function siteUrl(string $link): string
     {
         return SeoHelper::siteUrl($link);

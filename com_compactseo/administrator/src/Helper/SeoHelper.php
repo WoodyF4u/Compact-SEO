@@ -151,6 +151,27 @@ abstract class SeoHelper
     /**
      * Merge values into the stored component parameters.
      */
+    /**
+     * True for a host search engines cannot reach: localhost, *.local/*.test/*.localhost, or a private IP.
+     */
+    public static function isLocalHost(string $host): bool
+    {
+        $host = strtolower(trim($host, '[]'));
+
+        if ($host === '' || $host === 'localhost' || preg_match('#\.(local|localhost|test|lan|internal)$#', $host)) {
+            return true;
+        }
+
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            return !filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+        }
+
+        return false;
+    }
+
+    /**
+     * Store values in the component options.
+     */
     public static function storeParams(array $values): void
     {
         $db    = Factory::getContainer()->get(DatabaseInterface::class);

@@ -133,11 +133,19 @@ class HtmlView extends BaseHtmlView
             'ignored'  => $app->bootComponent('com_compactseo')->getMVCFactory()
                 ->createModel('Ignore', 'Administrator', ['ignore_request' => true])->getKeys(),
             'sitemap'  => ['urls' => $urls, 'status' => $sitemap->getStatus(), 'canAdmin' => $this->canAdmin,
+                'indexnow' => $app->bootComponent('com_compactseo')->getMVCFactory()
+                    ->createModel('IndexNow', 'Administrator', ['ignore_request' => true])->getStatus(),
+                'engines' => $app->bootComponent('com_compactseo')->getMVCFactory()
+                    ->createModel('SearchEngine', 'Administrator', ['ignore_request' => true])->getStatus(),
+                'optionsUrl' => $this->canOptions ? Route::_('index.php?option=com_config&view=component&component=com_compactseo', false) : '',
                 'articlesOn' => (bool) \Joomla\CMS\Component\ComponentHelper::getParams('com_compactseo')->get('sitemap_articles', 1)],
             'ai'       => \CompactSeo\Component\CompactSeo\Administrator\Model\AiModel::isConfigured()
                 ? \CompactSeo\Component\CompactSeo\Administrator\Model\AiModel::models() : false,
             'url'      => $this->ajaxUrl ?: Route::_('index.php?option=com_compactseo&format=json', false),
             'adminBase' => $this->adminBase,
+            'help'     => $this->helpBase(),
+            // The "not yet added to Google/Bing" notice: only in the back end, for those who can act on it.
+            'enginesNotice' => !$this->adminBase && $this->canAdmin,
             'token'    => Session::getFormToken(),
         ]);
 
@@ -169,6 +177,18 @@ class HtmlView extends BaseHtmlView
     /**
      * Language strings used by the script.
      */
+    /**
+     * Folder of the help pages in the user's language (English when there is none).
+     */
+    private function helpBase(): string
+    {
+        $tag  = Factory::getApplication()->getLanguage()->getTag();
+        $dir  = JPATH_ADMINISTRATOR . '/components/com_compactseo/help/';
+        $tag  = is_file($dir . $tag . '/overview.html') ? $tag : 'en-GB';
+
+        return rtrim(\Joomla\CMS\Uri\Uri::root(true), '/') . '/administrator/components/com_compactseo/help/' . $tag . '/';
+    }
+
     private function getJsStrings(): array
     {
         $file = JPATH_ADMINISTRATOR . '/components/com_compactseo/language/en-GB/com_compactseo.ini';

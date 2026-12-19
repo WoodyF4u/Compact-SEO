@@ -1,6 +1,6 @@
 /* Compact SEO */
 .compactseo .cs-version { font-size: 1rem; }
-.compactseo .cs-search { min-width: 16rem; }
+.compactseo .cs-search { width: 11rem; min-width: 11rem; }
 .compactseo .cs-item { margin-bottom: 1rem; }
 .compactseo .cs-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .compactseo .cs-line {
@@ -177,3 +177,17 @@
 .compactseo .cs-system-switch { display: flex; align-items: center; gap: .4rem; }
 .compactseo .cs-system-switch .form-check-label { color: #000; }
 .compactseo .cs-file-issues > li { font-size: .85rem; }
+
+/* Question mark that opens the help at the matching explanation. */
+.cs-help { display: inline-flex; align-items: center; justify-content: center; width: 1.35rem; height: 1.35rem;
+  border-radius: 50%; background: #2a69b8; color: #fff !important; font-size: .85rem; font-weight: 700; line-height: 1;
+  text-decoration: none !important; vertical-align: middle; flex: 0 0 auto; font-family: system-ui, sans-serif; }
+.cs-help:hover, .cs-help:focus { background: #132f53; outline: 2px solid #fff; box-shadow: 0 0 0 4px #2a69b8; }
+.cs-help-tab-wrap { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; color: #000; }
+
+/* Google Search Console / Bing Webmaster Tools */
+.cs-engine { display: flex; gap: .75rem; justify-content: space-between; align-items: flex-start; padding: .5rem 0; border-top: 1px solid #dfe3e7; }
+.cs-engine:first-child { border-top: 0; }
+.cs-engine-actions { display: flex; flex-direction: column; gap: .35rem; align-items: stretch; flex: 0 0 auto; }
+.compactseo .cs-filterbar .cs-help-filter { margin-left: -.6rem; }
+.compactseo .cs-limit { display: flex; align-items: center; gap: .5rem; }

@@ -3,97 +3,115 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Compact SEO 1.0.0: main screen</title>
+<title>Compact SEO: main screen</title>
 <link rel="stylesheet" href="../../../../../media/com_compactseo/css/help.css">
 </head>
 <body>
-<header><h1>Compact SEO 1.0.0: main screen</h1></header>
+<header><h1>Compact SEO: main screen</h1></header>
 <main>
 <p class="note">Compact SEO shows the four most important SEO parts of every page below each other: page title, meta description, alias and H1. You see straight away what is not right yet and can fix and save each line directly.</p>
 
-<h2>At the top</h2>
+<h2 id="top">At the top</h2>
 <ul>
-<li><strong>Show all / Show everything that is not complete:</strong> the second button shows only items with a warning or error. An item you just fixed disappears from this list after saving.</li>
+<li id="filter"><strong>Show all / Show everything that is not complete / Show ignored:</strong> the second button shows only items with a warning or error. An item you just fixed disappears from this list after saving. The third button shows the items where you switched a check off with <em>Ignore</em>, so you can review them later.</li>
 <li><strong>Search:</strong> filters on title, alias, path or text in the fields.</li>
 <li><strong>Red numbers on the tabs:</strong> the number of items that are not complete.</li>
-<li><strong>Compact SEO v1.0.0:</strong> the installed version.</li>
+<li><strong>Compact SEO v…:</strong> the installed version.</li>
 </ul>
 
-<h2>Number per page</h2>
+<h2 id="limit">Number per page</h2>
 <p>At the top right, next to the search field, choose how many items you see per page (5 to 500, or All). Compact SEO remembers this per tab in this browser. The page numbers are under the list. Filter and search apply to the whole list; the result is then split into pages and you start again at page 1. The red counters on the tabs always count all incomplete items, not only those on the current page.</p>
 
-<h2>Reading a line</h2>
+<h2 id="line">Reading a line</h2>
 <ul>
 <li><strong>Counter (e.g. 48/60):</strong> number of characters and the maximum. Green is fine, orange is too short, red is too long. A full line shows the counter in bold.</li>
 <li><strong>Status icon:</strong> green tick = fine, orange triangle = could be better, red exclamation mark = error.</li>
 <li><strong>Grey text below a line:</strong> explanation, e.g. which title Joomla uses when the field is empty.</li>
 <li><strong>Save button:</strong> becomes active as soon as you change something (the line turns yellow). Click it or press Enter. Saving goes through Joomla itself: permissions, check-out and version history keep working. An error from Joomla stays in red next to the line.</li>
-<li><strong>Ignore:</strong> a warning or error has an <em>Ignore</em> button. Use it when you deliberately deviate from the rule, for example no H1 on the home page. The check then no longer counts as "not complete" and the icon becomes a crossed-out eye. <em>Stop ignoring</em> turns the check back on. An H1 is not a hard Google requirement, but it does help visitors and search engines.</li>
+<li id="ignore"><strong>Ignore:</strong> a warning or error has an <em>Ignore</em> button. Use it when you deliberately deviate from the rule, for example no H1 on the home page. The check then no longer counts as "not complete" and the icon becomes a crossed-out eye. <em>Stop ignoring</em> turns the check back on. An H1 is not a hard Google requirement, but it does help visitors and search engines.</li>
 <li><strong>View article / View page:</strong> opens the page on the website in a new tab. <strong>Edit</strong> opens the normal edit screen.</li>
-<li><strong>AI suggestion:</strong> when a Gemini key is set in the Options, this button fills in a page title or meta description written by Google Gemini from the page, within the configured length. Nothing is saved: read the suggestion, improve it where needed and then click Save. The <em>Proposal</em> button (without AI) simply takes the first sentences of the article.</li>
+<li id="ai"><strong>AI suggestion:</strong> when a Gemini key is set in the Options, this button fills in a page title or meta description written by Google Gemini from the page, within the configured length. Nothing is saved: read the suggestion, improve it where needed and then click Save. The <em>Proposal</em> button (without AI) simply takes the first sentences of the article.</li>
 </ul>
 
-<h2>Menu items</h2>
+<h2 id="menu">Menu items</h2>
 <ul>
 <li><strong>Page title:</strong> the browser page title from the Page Display tab. Empty = Joomla uses the menu title.</li>
 <li><strong>Meta description:</strong> from the Metadata tab. For menu items that point to a single article, the <em>Proposal</em> button fills in the first sentences of that article (no AI; always check it yourself).</li>
-<li><strong>Alias:</strong> the part of the URL. Short, lowercase, hyphens, no years or stop words. Longer than the recommended maximum gives an orange warning: shorter is better, but not required. After a change: create a 301 redirect from the old URL in Redirects. <em>Stop words</em> (small words such as the, a, and, of) are only a tip: they make an alias longer without adding anything, but Google handles them fine. The status stays green; leaving them out is optional. The list is set in Options.</li>
+<li id="alias"><strong>Alias:</strong> the part of the URL. Short, lowercase, hyphens, no years or stop words. Longer than the recommended maximum gives an orange warning: shorter is better, but not required. After a change: create a 301 redirect from the old URL in Redirects. <em>Stop words</em> (small words such as the, a, and, of) are only a tip: they make an alias longer without adding anything, but Google handles them fine. The status stays green; leaving them out is optional. The list is set in Options.</li>
 <li><strong>H1:</strong> the list switches Show Page Heading on or off. When on, the page heading is the H1. When off, the H1 is the title of the linked article or category, as the default template does. Pages without an H1 (e.g. Featured Articles) get a warning (orange), not an error.</li>
 </ul>
 
-<h2>Articles</h2>
+<h2 id="articles">Articles</h2>
 <ul>
 <li><strong>Page title:</strong> the browser page title from the article's Options tab. If the article has its own menu item, that menu item decides the title (label <em>Own menu item</em>).</li>
 <li><strong>Meta description</strong> with the <em>Proposal</em> button, <strong>alias</strong> and <strong>H1</strong> (the article title). An extra &lt;h1&gt; in the article text gives a warning.</li>
 </ul>
 
-<h2>Why an H1?</h2>
+<h2 id="h1">Why an H1?</h2>
 <p>Google does not require an H1, nor exactly one. Compact SEO still checks it, as a <em>recommendation</em>: the H1 is the visible main heading that visitors and screen readers see first, and Google uses the most prominent heading to understand the topic and sometimes as the title in search results. That is why a missing or double H1 is a warning (orange), not an error. If you deliberately leave it out, for example on the home page, click <em>Ignore</em>.</p>
 
-<h2>Images</h2>
+<h2 id="images">Images</h2>
 <ul>
 <li>All images in the <code>images</code> folder, plus the intro and full article images and the images in the article text.</li>
 <li><strong>File name:</strong> descriptive, lowercase and hyphens (not IMG_0023.jpg).</li>
 <li><strong>Size and width:</strong> above the limit in Options (default 200 KB and 2000 px) the file is too heavy. A tip suggests WebP or AVIF.</li>
 <li><strong>Alt text:</strong> per place the image is used, editable directly.</li>
 <li><strong>Where is the image used?</strong> If the image is in one article, you see directly below the file name and path which article (title in quotes) and where: as intro image, with the full text, or as the nth image in the text. If it is in several articles, that line is shown above each alt field. On the right are the buttons <em>View article</em> and <em>Edit article</em>. Information and what you can fill in are on the left; actions are on the right.</li>
-<li><strong>Decoration only:</strong> the switch next to the alt field. Switch it on when the image adds nothing to the content, such as a line, border or background shape. The alt field becomes empty and grey, the status turns green and after <em>saving</em> the image gets <code>alt=""</code>: screen readers skip it. Switch it off and the old text returns. For photos and screenshots leave it off and enter an alt text.</li>
+<li id="img-decorative"><strong>Decoration only:</strong> the switch next to the alt field. Switch it on when the image adds nothing to the content, such as a line, border or background shape. The alt field becomes empty and grey, the status turns green and after <em>saving</em> the image gets <code>alt=""</code>: screen readers skip it. Switch it off and the old text returns. For photos and screenshots leave it off and enter an alt text.</li>
 <li><strong>Thumbnail:</strong> click the small picture on the left to view the image large, with its name, dimensions and size. Close it with the cross, with Esc or by clicking next to it.</li>
-<li><strong>Rename:</strong> the button to the right of the file name gives an image a clean name (lower case and hyphens). Compact SEO proposes a name and updates all references in articles, categories, menu items, modules, contacts, tags, banners and custom fields straight away. Older entries in the version history still point to the old name. Make a backup first when in doubt.</li>
-<li><strong>AI suggestion for images:</strong> with a Gemini key in the Options, every alt text has an <em>AI suggestion</em> button. Gemini looks at the image itself and reads the text around it in the article, and suggests a short, descriptive alt text. In <em>Rename</em> the same button suggests a file name (lower case and hyphens). Large images are made smaller first; for an SVG the source code is sent. Nothing is saved or renamed by itself. An image on another website is not sent along: there Gemini bases the alt text on the file name and the text around the image. The name of such an image cannot be changed here, so Compact SEO gives no advice about it.</li>
-<li><strong>System images:</strong> images of extensions such as Community Builder (folder <code>comprofiler</code>) and Joomla’s own sample images that no article uses are hidden by default and do not count. The switch <em>Show system images</em> above the list shows them anyway; Rename is then off, so the extension keeps working. Compact SEO also checks which extensions are installed: a subfolder with the same name (such as <code>images/icagenda</code> for iCagenda) counts automatically. Joomla’s own extensions do not, so <code>images/banners</code> stays visible. Add folders in Options › Folders with system images; automatic detection can be turned off there too.</li>
+<li id="img-rename"><strong>Rename:</strong> the button to the right of the file name gives an image a clean name (lower case and hyphens). Compact SEO proposes a name and updates all references in articles, categories, menu items, modules, contacts, tags, banners and custom fields straight away. Older entries in the version history still point to the old name. Make a backup first when in doubt.</li>
+<li id="img-ai"><strong>AI suggestion for images:</strong> with a Gemini key in the Options, every alt text has an <em>AI suggestion</em> button. Gemini looks at the image itself and reads the text around it in the article, and suggests a short, descriptive alt text. In <em>Rename</em> the same button suggests a file name (lower case and hyphens). Large images are made smaller first; for an SVG the source code is sent. Nothing is saved or renamed by itself. An image on another website is not sent along: there Gemini bases the alt text on the file name and the text around the image. The name of such an image cannot be changed here, so Compact SEO gives no advice about it.</li>
+<li id="img-system"><strong>System images:</strong> images of extensions such as Community Builder (folder <code>comprofiler</code>) and Joomla’s own sample images that no article uses are hidden by default and do not count. The switch <em>Show system images</em> above the list shows them anyway; Rename is then off, so the extension keeps working. Compact SEO also checks which extensions are installed: a subfolder with the same name (such as <code>images/icagenda</code> for iCagenda) counts automatically. Joomla’s own extensions do not, so <code>images/banners</code> stays visible. Add folders in Options › Folders with system images; automatic detection can be turned off there too.</li>
 <li><strong>WebP/AVIF tip:</strong> only shown from the size set in Options (500 KB by default).</li>
-<li><strong>Redirect (301) after renaming:</strong> the image's old address automatically sends visitors and Google on to the new name. Images are served by the web server itself, not by Joomla; that is why Compact SEO does not put these redirects in System › Redirects but at the top of <code>.htaccess</code>, between the lines <code># BEGIN Compact SEO</code> and <code># END Compact SEO</code>. If you rename an image again later, the old redirect is updated (no chains). Can be switched off in Options. Works on Apache/LiteSpeed with a <code>.htaccess</code>; on nginx no redirect is created.</li>
+<li id="img-redirect"><strong>Redirect (301) after renaming:</strong> the image's old address automatically sends visitors and Google on to the new name. Images are served by the web server itself, not by Joomla; that is why Compact SEO does not put these redirects in System › Redirects but at the top of <code>.htaccess</code>, between the lines <code># BEGIN Compact SEO</code> and <code># END Compact SEO</code>. If you rename an image again later, the old redirect is updated (no chains). Can be switched off in Options. Works on Apache/LiteSpeed with a <code>.htaccess</code>; on nginx no redirect is created.</li>
 <li><strong>Akeeba Admin Tools:</strong> if you use Admin Tools' .htaccess Maker, it writes a completely new <code>.htaccess</code> every time you save. Compact SEO therefore also stores the redirects in Admin Tools, in the field <em>Custom .htaccess rules at the top of the file</em>, between the same BEGIN/END lines. You can see them there and they are kept when Admin Tools creates a new <code>.htaccess</code>. Do not change anything between those lines; let Compact SEO maintain them.</li>
 <li><strong>Clean-up:</strong> when a renamed image is deleted later, Compact SEO takes the redirect to that file out of <code>.htaccess</code> (and Admin Tools) by itself. This happens in the background: straight away when deleting in the Media Manager, when Compact SEO is opened, and on every scheduled sitemap task (useful after deleting by FTP). A redirect from an address that holds a real file again is removed too.</li>
 <li><strong>Alt text as a sentence:</strong> an alt text is an ordinary sentence with capitals and punctuation, because a screen reader reads it aloud. Lower case with hyphens belongs in file names only. If an alt text looks like a file name (equal to the file name, one word with hyphens or underscores, or ending in .jpg/.png), Compact SEO shows an orange warning and the item counts as not yet complete. Example: not <code>artikel-knoppenbalk</code> but <em>Toolbar above a new article in Joomla</em>.</li>
 </ul>
 
-<h2>Sitemap</h2>
+<h2 id="sitemap">Sitemap</h2>
 <ul>
 <li><strong>Create and save sitemap</strong> writes <code>sitemap.xml</code> to the website root, with only published, public pages without noindex.</li>
 <li>After that the sitemap updates itself when content is saved (System - Compact SEO plugin). A scheduled task is an optional extra.</li>
 <li><strong>Add Sitemap line to robots.txt</strong> tells search engines where the sitemap is. Also submit <code>sitemap.xml</code> once in Google Search Console.</li>
 <li><strong>Which files?</strong> By default Compact SEO writes one file: <code>sitemap.xml</code> with all pages. When <em>Split sitemap</em> is on in Options, or the site has more than 50,000 URLs (Google's limit per file), <code>sitemap.xml</code> becomes an <em>index</em>: a short list pointing to <code>sitemap-pages.xml</code> (menu items) and <code>sitemap-articles.xml</code> (articles without their own menu item). Those files then belong together. When you go back to one file, Compact SEO removes the child files the next time it builds the sitemap.</li>
 <li><strong>Search Console:</strong> submit only <code>sitemap.xml</code>, also when it is an index: Google finds the child files by itself. If Search Console still lists old separate sitemaps that no longer exist (e.g. <code>sitemap-pages.xml</code> or one from another extension), remove them there. You do not need to resubmit after every change: Google fetches the sitemap regularly by itself.</li>
-<li><strong>In sitemap:</strong> the switch on each menu item and article removes a page from the sitemap without hiding the page itself. <code>sitemap.xml</code> is updated straight away. Pages set to noindex are never included. For an article with its own menu item, use the switch on that menu item. The checks of a page that is not in the sitemap or is set to noindex do not count towards “not complete”. For a page Google does not need to show, such as a thank-you page, also set Robots to “noindex, follow”.</li>
+<li id="sm-insitemap"><strong>In sitemap:</strong> the switch on each menu item and article removes a page from the sitemap without hiding the page itself. <code>sitemap.xml</code> is updated straight away. Pages set to noindex are never included. For an article with its own menu item, use the switch on that menu item. The checks of a page that is not in the sitemap or is set to noindex do not count towards “not complete”. For a page Google does not need to show, such as a thank-you page, also set Robots to “noindex, follow”.</li>
 <li><strong>Images:</strong> by default Compact SEO lists the addresses of the site's own images with each page (can be switched off in Options). Google only uses the address; title, caption and licence were dropped in 2022. <em>Changefreq</em> and <em>priority</em> are left out on purpose: Google ignores them.</li>
-<li><strong>Old ror.xml:</strong> if a <code>ror.xml</code> is still in the root, the Sitemap tab reports it and you can delete it after confirming. A robots.txt line pointing to it is removed as well. No search engine uses ROR any more.</li>
+<li id="ror"><strong>Old ror.xml:</strong> if a <code>ror.xml</code> is still in the root, the Sitemap tab reports it and you can delete it after confirming. A robots.txt line pointing to it is removed as well. No search engine uses ROR any more.</li>
 </ul>
-<h2>Moving from RSSEO</h2>
+<h2 id="engines">Adding the site to Google and Bing</h2>
+<p>Only once the website has been added to <a href="https://search.google.com/search-console" target="_blank" rel="noopener">Google Search Console</a> and <a href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster Tools</a> can you see how both search engines find your site, which pages they include and which errors they run into. That is also where you submit <code>sitemap.xml</code>. Until that is done, a yellow notice stays at the top of Compact SEO.</p>
+<ul>
+<li id="engines-check"><strong>What Compact SEO can check:</strong> a registration you did earlier, with RSSEO, another extension or entirely by hand, is recognised too. What has been found is listed at the top of Options › Google and Bing under <em>Already found</em>; then there is nothing to fill in. Google and Bing do not show whether a site has been added without signing in to your account. So Compact SEO looks for the traces that adding a site leaves behind: a verification code in Options › Google and Bing, a verification file in the root (<code>google….html</code> or <code>BingSiteAuth.xml</code>), a verification meta tag that the template or another extension already puts on the home page (checked once a day) or, for Google, a DNS record (<code>google-site-verification=…</code>). When it finds one, the site counts as added.</li>
+<li><strong>Confirm it yourself:</strong> if you added the site another way, for example Bing through <em>Import from Google Search Console</em> (which leaves no trace), click <em>I have added the site</em> for that search engine on the Sitemap tab. The notice then disappears. <em>Undo</em> reverses that.</li>
+<li id="engines-verify"><strong>Entering a verification code:</strong> when adding a <em>URL prefix</em> property in Search Console, choose the <em>HTML tag</em> method; in Bing choose <em>Meta tag</em>. Copy the code (just the part between the quotes after <code>content</code>, or the whole tag) to Options › Google and Bing and save. Compact SEO then puts the tag on every page of the website. Then click <em>Verify</em> at Google or Bing. Leave the code in place: if it disappears, the verification lapses.</li>
+<li><strong>Turning the notice off:</strong> if you do not want the yellow notice at all, switch off <em>Show notice until added</em> in Options › Google and Bing.</li>
+</ul>
+<h2 id="indexnow">IndexNow (Bing and others)</h2>
+<ul>
+<li><strong>What is it?</strong> With IndexNow the website itself tells Bing (and Yandex, Seznam, Naver and Yep) straight away which pages are new, changed or gone. Without it those search engines wait until they fetch the sitemap again. Google does not take part; Google reads the sitemap. Bing no longer uses ROR (<code>ror.xml</code>) either.</li>
+<li><strong>On by default:</strong> IndexNow is on by default (Options › Sitemap tab › <em>IndexNow (Bing and others)</em>), so it cannot be forgotten. Compact SEO creates a secret key and puts the key file (<code>&lt;key&gt;.txt</code>) in the root. That proves the reports really come from this website. Do not delete that file. If an IndexNow key file from another extension is already in the root, Compact SEO uses that key.</li>
+<li><strong>After that it is automatic:</strong> when you save an article or menu item, (un)publish it or trash it, the plugin <em>System - Compact SEO</em> rebuilds the sitemap and immediately reports the pages that were added, changed or removed.</li>
+<li><strong>Sitemap tab:</strong> the IndexNow block shows whether it is on, whether the key file exists and what the last report was (with the response code). Click <em>Report all pages now</em> once after turning it on; after that it is not needed.</li>
+<li><strong>Responses:</strong> 200 or 202 = received (202: the key is still being checked). 403 = key file not reachable or wrong. 422 = address does not belong to this website. 429 = too many reports, try later.</li>
+<li><strong>Bing Webmaster Tools</strong> (free, sign in with a Microsoft account): add the website (importing from Google Search Console works too), submit <code>sitemap.xml</code> and see under <em>IndexNow</em> which addresses Bing received from Compact SEO.</li>
+<li>A website on a local address (localhost, 127.0.0.1) cannot be reported: search engines cannot fetch the key file there. On such a test site Compact SEO therefore reports nothing automatically.</li>
+</ul>
+<h2 id="import-rsseo">Moving from RSSEO</h2>
 <p>The <strong>SEO import</strong> tab only appears when RSSEO or Route 66 is installed (also the free version of Route 66). When both are there, choose at the top which one to import from. RSSEO keeps titles and descriptions in its own table (<code>#__rsseo_pages</code>, per address) and only adds them to the page while it is built. Joomla's own fields stay empty, so Compact SEO does not read them by itself. This tab imports them once:</p>
 <ul>
 <li>Only values you entered <em>by hand</em> in RSSEO are shown. What RSSEO merely "crawled" is what Joomla already showed and need not be imported.</li>
 <li>Each address is linked to the menu item or article with the same address. Addresses without a match are listed at the bottom, so you can copy them by hand.</li>
 <li>By default only fields that are still empty in Joomla are ticked. Filled fields are only overwritten when you choose <em>Filled fields may also be overwritten</em> and tick them yourself.</li>
-<li><strong>Redirects:</strong> at the bottom of the tab are the redirects from RSSEO. <em>Copy redirects</em> moves them to Joomla's own System › Redirects. Addresses already there are skipped. Patterns with <code>{*}</code> or <code>{?}</code> cannot be read by Joomla; copy those by hand. Make sure the <em>System - Redirect</em> plugin is enabled: Compact SEO warns when it is not.</li>
+<li id="import-redirects"><strong>Redirects:</strong> at the bottom of the tab are the redirects from RSSEO. <em>Copy redirects</em> moves them to Joomla's own System › Redirects. Addresses already there are skipped. Patterns with <code>{*}</code> or <code>{?}</code> cannot be read by Joomla; copy those by hand. Make sure the <em>System - Redirect</em> plugin is enabled: Compact SEO warns when it is not.</li>
 <li>Each import is an ordinary save: a version is added that you can restore in the menu item or article.</li>
 </ul>
 <p>While RSSEO is enabled it still overrides the title and description when a page is shown. So import everything first, move the RSSEO redirects to <em>System › Redirects</em>, and only then disable RSSEO.</p>
-<h2>Moving from Route 66</h2>
+<h2 id="import-route66">Moving from Route 66</h2>
 <p>Route 66 keeps titles and descriptions entered by hand in <code>#__route66_metadata</code>: per article or category (entered in the edit form) or per crawled page. Compact SEO links them to the article, or to the menu item that shows exactly that category or article, or else by address. Route 66 has no redirects to copy. While Route 66 is enabled, it still puts its own title and description into the page.</p>
 
-<h2>Using it on the website</h2>
+<h2 id="frontend">Using it on the website</h2>
 <p>Compact SEO can also be used on the front of the website, for example by editors who do not work in the administrator.</p>
 <ol>
 <li><strong>Give permission:</strong> in Options › Permissions, set <em>Use on the website</em> to Allowed for the user group. Super Users always have it.</li>

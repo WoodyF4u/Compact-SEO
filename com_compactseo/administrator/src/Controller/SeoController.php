@@ -156,6 +156,47 @@ class SeoController extends BaseController
     }
 
     /**
+     * IndexNow: report all sitemap pages now. Needs core.admin, like writing the sitemap.
+     */
+    public function indexnow(): void
+    {
+        $this->respond(function () {
+            if (!$this->app->getIdentity()->authorise('core.admin', 'com_compactseo')) {
+                throw new \RuntimeException(Text::_('JERROR_ALERTNOAUTHOR'));
+            }
+
+            /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\IndexNowModel $model */
+            $model = $this->getModel('IndexNow', 'Administrator', ['ignore_request' => true]);
+
+            if (!$model->isEnabled()) {
+                throw new \RuntimeException(Text::_('COM_COMPACTSEO_INDEXNOW_OFF'));
+            }
+
+            $result = $model->submitAll();
+
+            return ['indexnow' => $model->getStatus(), 'result' => $result];
+        }, Text::_('COM_COMPACTSEO_INDEXNOW_SENT'));
+    }
+
+    /**
+     * The user confirms (or undoes) that the site has been added to Google Search Console or Bing Webmaster Tools.
+     */
+    public function engine(): void
+    {
+        $this->respond(function () {
+            if (!$this->app->getIdentity()->authorise('core.admin', 'com_compactseo')) {
+                throw new \RuntimeException(Text::_('JERROR_ALERTNOAUTHOR'));
+            }
+
+            /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\SearchEngineModel $model */
+            $model = $this->getModel('SearchEngine', 'Administrator', ['ignore_request' => true]);
+            $model->confirm($this->input->getCmd('engine'), (bool) $this->input->getInt('done'));
+
+            return ['engines' => $model->getStatus()];
+        }, 'COM_COMPACTSEO_ENGINE_SAVED');
+    }
+
+    /**
      * The menu items, articles and images again, for when the user comes back from an edit screen.
      */
     public function lists(): void

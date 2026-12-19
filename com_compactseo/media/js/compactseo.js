@@ -557,7 +557,7 @@
     const ext = (img.name.split('.').pop() || '').toLowerCase();
     return `
       <div class="cs-rename-form d-none">
-        <label class="small d-block mb-1" for="cs-rename-${esc(img.ignoreKey)}">${esc(T('RENAME_LABEL'))}</label>
+        <label class="small d-inline-block mb-1" for="cs-rename-${esc(img.ignoreKey)}">${esc(T('RENAME_LABEL'))}</label> ${helpLink('img-rename')}
         <div class="input-group input-group-sm cs-rename-group">
           <input type="text" class="form-control cs-rename-input" id="cs-rename-${esc(img.ignoreKey)}" value="${esc(proposeName(img))}" spellcheck="false">
           <span class="input-group-text">.${esc(ext)}</span>
@@ -805,7 +805,7 @@
       note.className = 'cs-exempt-note';
       card.querySelector(':scope > .card-header').insertAdjacentElement('afterend', note);
     }
-    note.innerHTML = `${icon('ignored')} ${esc(T(reason === 'noindex' ? 'EXEMPT_NOTE_NOINDEX' : 'EXEMPT_NOTE_SITEMAP'))}`;
+    note.innerHTML = `${icon('ignored')} ${esc(T(reason === 'noindex' ? 'EXEMPT_NOTE_NOINDEX' : 'EXEMPT_NOTE_SITEMAP'))} ${helpLink('sm-insitemap')}`;
   }
 
   /** Success messages (and any message on a fully green item) sit at the very top, above the title bar (close button top right), otherwise at the bottom. */
@@ -930,6 +930,20 @@
   }
 
   /* ---------- saving ---------- */
+
+  /** Round question-mark button that opens the help page at the matching explanation. */
+  function helpLink(anchor, cls = '') {
+    if (!opts.help) return '';
+    return `<a class="cs-help ${cls}" href="${esc(opts.help)}overview.html#${esc(anchor)}" target="cs-help" rel="noopener" title="${esc(T('HELP_TIP'))}" aria-label="${esc(T('HELP_TIP'))}">?</a>`;
+  }
+
+  document.addEventListener('click', (ev) => {
+    const a = ev.target.closest('a.cs-help');
+    if (!a) return;
+    ev.preventDefault();
+    const w = window.open(a.href, 'cs-help', 'width=860,height=760,scrollbars=yes,resizable=yes');
+    if (w) w.focus(); else window.location.href = a.href;
+  });
 
   async function post(task, fields) {
     const body = new FormData();
@@ -1129,6 +1143,100 @@
 
   /* ---------- sitemap tab ---------- */
 
+  /** IndexNow block on the Sitemap tab: tells Bing and others straight away what changed. */
+  function indexNowCard(sm) {
+    const ix = sm.indexnow || {};
+    const last = ix.last;
+    let body;
+    if (!ix.enabled) {
+      body = `<p>${icon('warn')} ${esc(T('IN_OFF'))}</p>
+        ${sm.optionsUrl ? `<a class="btn btn-sm btn-outline-secondary" href="${esc(sm.optionsUrl)}">${esc(T('IN_OPEN_OPTIONS'))}</a>` : ''}`;
+    } else {
+      const when = last && last.time ? new Date(last.time).toLocaleString(document.documentElement.lang || undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+      body = `<ul class="list-unstyled cs-sm-status">
+          <li>${icon('ok')} ${esc(T('IN_ON'))}</li>
+          <li>${ix.keyFile ? `${icon('ok')} ${esc(T('IN_KEYFILE_OK'))}<br><a href="${esc(ix.keyUrl)}" target="_blank" rel="noopener">${esc(ix.keyUrl)}</a>` : `${icon('error')} ${esc(T('IN_KEYFILE_MISSING'))}`}</li>
+          ${ix.local ? `<li>${icon('warn')} ${esc(T('IN_LOCAL'))}</li>` : ''}
+          ${ix.adopted ? `<li>${icon('ok')} ${esc(T('IN_ADOPTED'))}</li>` : ''}
+          <li>${last ? `${icon(last.ok ? 'ok' : 'warn')} ${esc(T(last.reason === 'all' ? 'IN_LAST_ALL' : 'IN_LAST_AUTO', when, last.count))}
+              <br><span class="small">${esc(last.code ? `${last.code}: ${last.message}` : last.message)}</span>
+              ${last.urls && last.urls.length ? `<ul class="small mb-0">${last.urls.map((u) => `<li>${esc(u)}</li>`).join('')}${last.count > last.urls.length ? `<li>…</li>` : ''}</ul>` : ''}`
+            : `${icon('info')} ${esc(T('IN_NEVER'))}`}</li>
+        </ul>
+        ${sm.canAdmin ? `<button type="button" class="btn btn-outline-primary cs-in-all">${esc(T('IN_SEND_ALL'))}</button>` : ''}
+        <div class="cs-in-result mt-3"></div>`;
+    }
+    return `<div class="card mt-3"><div class="card-body cs-indexnow">
+      <h3 class="h5">${esc(T('IN_TITLE'))} ${helpLink('indexnow')}</h3>
+      <p class="small">${esc(T('IN_INTRO'))}</p>
+      ${body}
+      <p class="small mt-3 mb-0"><a href="https://www.bing.com/webmasters" target="_blank" rel="noopener">${esc(T('IN_BING'))}</a></p>
+    </div></div>`;
+  }
+
+  /* ---------- Google Search Console and Bing Webmaster Tools ---------- */
+
+  const ENGINE_NAMES = { google: 'Google Search Console', bing: 'Bing Webmaster Tools' };
+
+  function engineLine(key, e, canAdmin) {
+    const name = ENGINE_NAMES[key];
+    const date = (iso) => new Date(iso).toLocaleDateString(document.documentElement.lang || undefined, { dateStyle: 'medium' });
+    const found = (e.found || []).map((f) => esc(T(`SE_FOUND_${f.type.toUpperCase()}`, f.detail))).join('<br>');
+    let state;
+    if (e.done) state = `${icon('ok')} ${esc(T('SE_DONE', date(e.done)))}${found ? `<br><span class="small">${found}</span>` : ''}`;
+    else if (found) state = `${icon('ok')} ${found}`;
+    else state = `${icon('warn')} ${esc(T('SE_NOT'))}`;
+    return `<li class="cs-engine" data-engine="${key}">
+        <div class="cs-engine-info"><strong>${esc(name)}</strong><br>${state}</div>
+        <div class="cs-engine-actions">
+          <a class="btn btn-sm btn-outline-secondary" href="${esc(e.url)}" target="_blank" rel="noopener">${esc(T('SE_OPEN'))}</a>
+          ${canAdmin ? (e.done
+            ? `<button type="button" class="btn btn-sm btn-outline-secondary cs-engine-set" data-done="0">${esc(T('SE_UNDO'))}</button>`
+            : (found ? '' : `<button type="button" class="btn btn-sm btn-primary cs-engine-set" data-done="1">${esc(T('SE_CONFIRM'))}</button>`)) : ''}
+        </div>
+      </li>`;
+  }
+
+  function enginesCard(sm) {
+    const se = sm.engines;
+    if (!se) return '';
+    return `<div class="card mt-3"><div class="card-body cs-engines">
+      <h3 class="h5">${esc(T('SE_TITLE'))} ${helpLink('engines')}</h3>
+      <p class="small">${esc(T('SE_INTRO'))}</p>
+      ${se.local ? `<p class="small">${icon('warn')} ${esc(T('SE_LOCAL'))}</p>` : ''}
+      <ul class="list-unstyled cs-engine-list">${Object.entries(se.engines).map(([k, e]) => engineLine(k, e, sm.canAdmin)).join('')}</ul>
+      <p class="small mb-0">${esc(T('SE_HOWTO'))} ${helpLink('engines-check')}
+        ${sm.optionsUrl ? `<br><a href="${esc(sm.optionsUrl)}">${esc(T('SE_VERIFY_LINK'))}</a>` : ''}</p>
+      <div class="cs-engine-result mt-2"></div>
+    </div></div>`;
+  }
+
+  /** Yellow notice above the tool while the site has not been added to Google and/or Bing. */
+  function renderEnginesNotice() {
+    const root = document.getElementById('compactseo');
+    if (!root) return;
+    let box = document.getElementById('cs-engines-notice');
+    const se = opts.sitemap && opts.sitemap.engines;
+    const missing = se && opts.enginesNotice && se.notice
+      ? Object.entries(se.engines).filter(([, e]) => !e.ok).map(([k]) => ENGINE_NAMES[k]) : [];
+    if (!missing.length) { box?.remove(); return; }
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'cs-engines-notice';
+      box.className = 'alert alert-warning cs-engines-notice';
+      box.setAttribute('role', 'status');
+      root.insertAdjacentElement('beforebegin', box);
+    }
+    box.innerHTML = `<h2 class="alert-heading h5">${icon('warn')} ${esc(T('SE_NOTICE_TITLE', missing.join(T('SE_AND'))))} ${helpLink('engines')}</h2>
+      <p class="mb-2">${esc(T('SE_NOTICE_TEXT'))}</p>
+      <button type="button" class="btn btn-sm btn-warning cs-engines-go">${esc(T('SE_NOTICE_GO'))}</button>`;
+    box.querySelector('.cs-engines-go').addEventListener('click', () => {
+      const btn = document.querySelector('#compactseo button[role="tab"][aria-controls="sitemap"]');
+      btn?.click();
+      document.querySelector('.cs-engines')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  }
+
   function renderSitemap() {
     const box = document.querySelector('[data-list="sitemap"]');
     const sm = opts.sitemap;
@@ -1141,7 +1249,7 @@
       <div class="row g-3">
         <div class="col-lg-5">
           <div class="card"><div class="card-body">
-            <h3 class="h5">${esc(T('SM_STATUS'))}</h3>
+            <h3 class="h5">${esc(T('SM_STATUS'))} ${helpLink('sitemap')}</h3>
             <ul class="list-unstyled cs-sm-status">
               <li>${yes(st.sitemapExists, T('SM_EXISTS', st.sitemapDate || ''), T('SM_MISSING'))}
                 ${st.sitemapExists ? `<br><a href="${esc(st.sitemapUrl)}" target="_blank" rel="noopener">${esc(st.sitemapUrl)}</a>` : ''}</li>
@@ -1151,7 +1259,7 @@
             </ul>
             ${st.rorFile ? `
               <div class="alert alert-warning cs-ror">
-                <p class="mb-2">${icon('warn')} ${esc(T('ROR_FOUND', st.rorFile, st.rorDate || ''))}${st.rorInRobots ? ` ${esc(T('ROR_IN_ROBOTS'))}` : ''}</p>
+                <p class="mb-2">${icon('warn')} ${esc(T('ROR_FOUND', st.rorFile, st.rorDate || ''))}${st.rorInRobots ? ` ${esc(T('ROR_IN_ROBOTS'))}` : ''} ${helpLink('ror')}</p>
                 ${sm.canAdmin ? `
                   <button type="button" class="btn btn-sm btn-outline-danger cs-ror-ask">${esc(T('ROR_DELETE', st.rorFile))}</button>
                   <div class="cs-ror-confirm d-none">
@@ -1179,6 +1287,8 @@
             <div class="cs-sm-result mt-3"></div>
             <p class="small text-muted mt-3 mb-0">${esc(T('SM_HELP'))}</p>
           </div></div>
+          ${enginesCard(sm)}
+          ${indexNowCard(sm)}
         </div>
         <div class="col-lg-7">
           ${urls.error ? `<div class="alert alert-danger">${esc(urls.error)}</div>` : ''}
@@ -1188,6 +1298,49 @@
             <ul class="card-body small cs-sm-list">${list(urls.articles)}</ul></details>
         </div>
       </div>`;
+
+    box.querySelectorAll('.cs-engine-set').forEach((b) => b.addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      const engine = btn.closest('.cs-engine').dataset.engine;
+      btn.disabled = true;
+      btn.innerHTML = spinner(T('SE_BUSY'));
+      let error = '';
+      try {
+        const json = await post('engine', { engine, done: btn.dataset.done });
+        opts.sitemap.engines = json.data.engines;
+      } catch (e) {
+        error = e.message;
+      }
+      renderSitemap();
+      renderEnginesNotice();
+      if (error) {
+        const result = document.querySelector('.cs-engine-result');
+        if (result) result.innerHTML = `<div class="alert alert-danger alert-dismissible mb-0" role="alert">${esc(error)}
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="${esc(T('CLOSE'))}"></button></div>`;
+      }
+    }));
+
+    box.querySelector('.cs-in-all')?.addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      btn.innerHTML = spinner(T('IN_BUSY'));
+      let notice;
+      try {
+        const json = await post('indexnow', {});
+        opts.sitemap.indexnow = json.data.indexnow;
+        notice = json.data.result.ok
+          ? { text: T('IN_SENT_ALL', json.data.result.count), type: 'success' }
+          : { text: json.data.result.message, type: 'danger' };
+      } catch (e) {
+        notice = { text: e.message, type: 'danger' };
+      }
+      renderSitemap();
+      const result = document.querySelector('.cs-in-result');
+      if (result) {
+        result.innerHTML = `<div class="alert alert-${notice.type} alert-dismissible mb-0" role="status">${esc(notice.text)}
+          <button type="button" class="btn-close cs-sm-close" aria-label="${esc(T('CLOSE'))}"></button></div>`;
+      }
+    });
 
     box.querySelector('.cs-sm-generate')?.addEventListener('click', async (ev) => {
       const btn = ev.currentTarget;
@@ -1293,7 +1446,7 @@
         ${Object.entries(IMPORT.sources).map(([key, src]) => `<div class="form-check form-check-inline">
           <input class="form-check-input" type="radio" name="cs-import-source" id="cs-import-source-${key}" value="${key}" ${key === state.source ? 'checked' : ''}>
           <label class="form-check-label" for="cs-import-source-${key}">${esc(src.name)}</label></div>`).join('')}</fieldset>` : ''}
-      <div class="alert alert-info">${esc(T('RSSEO_INTRO', opts.rsseo.name))}</div>
+      <div class="alert alert-info">${esc(T('RSSEO_INTRO', opts.rsseo.name))} ${helpLink(state.source === 'route66' ? 'import-route66' : 'import-rsseo')}</div>
       ${rows.length ? `
         <fieldset class="cs-rsseo-mode mb-3">
           <legend>${esc(T('RSSEO_MODE'))}</legend>
@@ -1351,7 +1504,7 @@
     const rows = [...fresh, ...data.rows.filter((r) => r.status !== 'new')];
     const r = state.redirResult;
     return `
-      <h3 class="h5 mt-4" id="cs-redirects">${esc(T('REDIR_TITLE', data.rows.length))}</h3>
+      <h3 class="h5 mt-4" id="cs-redirects">${esc(T('REDIR_TITLE', data.rows.length))} ${helpLink('import-redirects')}</h3>
       <p>${esc(T('REDIR_INTRO'))} <a href="${esc(opts.rsseo.redirectsUrl)}">${esc(T('REDIR_OPEN'))}</a></p>
       ${data.plugin ? '' : `<div class="alert alert-warning">${esc(T('REDIR_PLUGIN_OFF'))} <a href="${esc(opts.rsseo.pluginUrl)}">${esc(T('REDIR_PLUGIN_LINK'))}</a></div>`}
       ${!data.mode && data.rows.some((x) => x.type === 302) ? `<p class="small text-muted">${esc(T('REDIR_302'))}</p>` : ''}
@@ -1556,6 +1709,8 @@
     const hide = !!active && NO_FILTER_TABS.includes(active.id);
     root.querySelector('.cs-filterbar')?.classList.toggle('d-none', hide);
     root.querySelector('.cs-system-switch')?.classList.toggle('d-none', !active || active.id !== 'images');
+    const tabHelp = root.querySelector('.cs-help-tab');
+    if (tabHelp && active && PAGE_TABS.includes(active.id)) tabHelp.href = `${opts.help}overview.html#${active.id}`;
     syncLimit();
   }
 
@@ -1573,8 +1728,19 @@
     wrap.className = 'form-check form-switch cs-system-switch mb-0';
     wrap.title = T('SHOW_SYSTEM_TIP');
     wrap.innerHTML = `<input class="form-check-input" type="checkbox" role="switch" id="cs-show-system" ${state.showSystem ? 'checked' : ''}>
-      <label class="form-check-label" for="cs-show-system">${esc(T('SHOW_SYSTEM', n))}</label>`;
+      <label class="form-check-label" for="cs-show-system">${esc(T('SHOW_SYSTEM', n))}</label> ${helpLink('img-system')}`;
     bar.querySelector('.cs-limit')?.insertAdjacentElement('beforebegin', wrap);
+  }
+
+  /** Question marks in the filter bar: one for the filter buttons, one for the open tab. */
+  function addFilterHelp() {
+    const bar = document.querySelector('#compactseo .cs-filterbar');
+    if (!bar || !opts.help || bar.querySelector('.cs-help-filter')) return;
+    bar.querySelector('.cs-filter-group')?.insertAdjacentHTML('afterend', helpLink('filter', 'cs-help-filter'));
+    (bar.querySelector('.cs-limit') || bar).insertAdjacentHTML('beforeend', helpLink('menu', 'cs-help-tab'));
+    const tab = bar.querySelector('.cs-help-tab');
+    tab.title = T('HELP_TAB');
+    tab.setAttribute('aria-label', T('HELP_TAB'));
   }
 
   function placeFilterBar() {
@@ -1810,7 +1976,9 @@
     if (IMPORT && Object.keys(IMPORT.sources).length) useSource(Object.keys(IMPORT.sources)[0]); else opts.rsseo = null;
     ['menu', 'articles', 'images'].forEach(renderTab);
     addSystemSwitch();
+    addFilterHelp();
     renderSitemap();
+    renderEnginesNotice();
     renderRsseo();
     bind();
     bindRsseo();

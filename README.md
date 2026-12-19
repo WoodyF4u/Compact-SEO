@@ -5,6 +5,7 @@ Compact SEO shows the SEO basics of a Joomla site on one screen, and lets you fi
 - **Menu items and articles:** page title, meta description, alias and H1 sit one under another for each item. Each field has a character counter, a status, an AI suggestion (Google Gemini, optional) and a save button.
 - **Images:** checks the alt text, file name, file size and dimensions. Renaming a file also updates every reference to it and adds a 301 redirect in `.htaccess`, including Akeeba Admin Tools.
 - **XML sitemap:** `sitemap.xml` in the root of the site, updated automatically after you save and through a scheduled task.
+- **IndexNow:** optionally tells Bing and other IndexNow search engines straight away which pages were added, changed or removed (key file in the root, sent after saving).
 - **SEO import:** takes over titles, descriptions and redirects from RSSEO and Route 66.
 - **On the website:** can also be used through a menu item, for user groups that have the "Use on the website" permission.
 
@@ -45,7 +46,7 @@ The script needs `bash` and `zip`.
 
 ```
 com_compactseo/           component (administrator, site, media, help pages, language files)
-plg_system_compactseo/    rebuilds the sitemap after saving, and tidies image redirects
+plg_system_compactseo/    rebuilds the sitemap after saving, reports changes to IndexNow, tidies image redirects
 plg_task_compactseo/      scheduled task "Compact SEO: update sitemap"
 pkg_compactseo.xml        package manifest
 pkg_script.php            package installation script
