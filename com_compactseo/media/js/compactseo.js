@@ -381,7 +381,57 @@
   /** "AI-voorstel" button: only when a Gemini key is set in the Options. */
   function aiButton(titleKey = 'AI_TITLE') {
     if (!opts.ai) return '';
-    return `<button type="button" class="btn btn-sm btn-outline-secondary cs-propose cs-ai" title="${esc(T(titleKey))}"><span class="icon-lightbulb" aria-hidden="true"></span> ${esc(T('AI'))}</button>`;
+    return `<button type="button" class="btn btn-sm btn-outline-secondary cs-propose cs-ai" title="${esc(T(titleKey))}"><span class="icon-lightbulb" aria-hidden="true"></span> ${esc(T('AI'))}</button>`
+      + resetButton('cs-propose cs-ai-reset', 'btn-sm');
+  }
+
+  /** Round arrow: puts back the text from before the AI suggestion. Disabled until there is one. */
+  const RESET_ICON = '<svg class="cs-reset-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">'
+    + '<path fill-rule="evenodd" d="M8 3a5 5 0 1 1-4.546 2.914.5.5 0 0 0-.908-.417A6 6 0 1 0 8 2v1z"/>'
+    + '<path d="M8 4.466V.534a.25.25 0 0 0-.41-.192L5.23 2.308a.25.25 0 0 0 0 .384l2.36 1.966A.25.25 0 0 0 8 4.466z"/></svg>';
+
+  function resetButton(cls, size = '') {
+    return `<button type="button" class="btn ${size} btn-outline-secondary cs-reset ${cls}" disabled title="${esc(T('AI_RESET'))}" aria-label="${esc(T('AI_RESET'))}">${RESET_ICON}</button>`;
+  }
+
+  /** Remember the text from before the first AI suggestion, so the reset button can put it back. */
+  function rememberBeforeAi(holder, input, dirty) {
+    if (holder.dataset.beforeAi === undefined) {
+      holder.dataset.beforeAi = input.value;
+      holder.dataset.beforeAiDirty = dirty ? '1' : '';
+    }
+  }
+
+  function forgetBeforeAi(holder) {
+    delete holder.dataset.beforeAi;
+    delete holder.dataset.beforeAiDirty;
+    holder.querySelectorAll('.cs-ai-reset, .cs-rename-ai-reset').forEach((b) => { b.disabled = true; });
+  }
+
+  function resetAi(btn) {
+    const rename = btn.classList.contains('cs-rename-ai-reset');
+    const holder = rename ? btn.closest('.cs-rename-form') : btn.closest('.cs-line');
+    if (!holder || holder.dataset.beforeAi === undefined) return;
+    const card = holder.closest('.cs-item');
+    const input = holder.querySelector(rename ? '.cs-rename-input' : '.cs-value');
+    const wasDirty = holder.dataset.beforeAiDirty === '1';
+    input.value = holder.dataset.beforeAi;
+    forgetBeforeAi(holder);
+    if (rename) {
+      const msg = card.querySelector('.cs-rename-ai-msg');
+      msg.className = 'cs-rename-ai-msg small mt-1 text-muted';
+      msg.textContent = T('AI_RESET_DONE');
+      input.focus();
+      return;
+    }
+    delete holder.dataset.serverError;
+    delete holder.dataset.notice;
+    // Back to the saved text: nothing left to save.
+    holder.classList.toggle('cs-dirty', wasDirty);
+    holder.querySelector('.cs-save').disabled = !wasDirty;
+    holder.dataset.notice = T('AI_RESET_DONE');
+    evaluateCard(card);
+    input.focus();
   }
 
   /** Seconds to wait before each attempt with one model: at once, then once more after 2 seconds. */
@@ -451,6 +501,8 @@
       const data = await runAi(fields, status);
       delete line.dataset.aiStatus;
       const input = line.querySelector('.cs-value');
+      rememberBeforeAi(line, input, line.classList.contains('cs-dirty'));
+      line.querySelector('.cs-ai-reset')?.removeAttribute('disabled');
       input.value = data.text;
       input.focus();
       input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -481,6 +533,9 @@
     try {
       const data = await runAi({ type: 'image', id: (img.usages[0] || {}).articleId || 0, path: img.path, field: 'filename' }, status);
       const input = card.querySelector('.cs-rename-input');
+      const form = card.querySelector('.cs-rename-form');
+      rememberBeforeAi(form, input, false);
+      form.querySelector('.cs-rename-ai-reset')?.removeAttribute('disabled');
       input.value = data.text;
       input.focus();
       msg.className = 'cs-rename-ai-msg small mt-1 text-muted';
@@ -615,7 +670,7 @@
         <div class="input-group input-group-sm cs-rename-group">
           <input type="text" class="form-control cs-rename-input" id="cs-rename-${esc(img.ignoreKey)}" value="${esc(proposeName(img))}" spellcheck="false">
           <span class="input-group-text">.${esc(ext)}</span>
-          ${opts.ai ? `<button type="button" class="btn btn-outline-secondary cs-rename-ai" title="${esc(T('AI_NAME_TITLE'))}"><span class="icon-lightbulb" aria-hidden="true"></span> ${esc(T('AI'))}</button>` : ''}
+          ${opts.ai ? `<button type="button" class="btn btn-outline-secondary cs-rename-ai" title="${esc(T('AI_NAME_TITLE'))}"><span class="icon-lightbulb" aria-hidden="true"></span> ${esc(T('AI'))}</button>${resetButton('cs-rename-ai-reset')}` : ''}
           <button type="button" class="btn btn-primary cs-rename-go">${esc(T('RENAME_GO'))}</button>
           <button type="button" class="btn btn-outline-secondary cs-rename-cancel">${esc(T('ROR_NO'))}</button>
         </div>
@@ -1153,6 +1208,7 @@
       delete line.dataset.serverError;
       if (field === 'alias') line.dataset.notice = T('ALIAS_REDIRECT_TIP');
       line.classList.remove('cs-dirty');
+      forgetBeforeAi(line);
       line.classList.add('cs-saved');
       setTimeout(() => line.classList.remove('cs-saved'), 1500);
       const label = line.querySelector('.cs-label')?.textContent.trim();
@@ -2188,6 +2244,9 @@
 
       const aiRenameBtn = ev.target.closest('.cs-rename-ai');
       if (aiRenameBtn) { aiRename(aiRenameBtn); return; }
+
+      const resetBtn = ev.target.closest('.cs-ai-reset, .cs-rename-ai-reset');
+      if (resetBtn) { if (!resetBtn.disabled) resetAi(resetBtn); return; }
 
       const aiBtn = ev.target.closest('.cs-ai');
       if (aiBtn) { aiSuggest(aiBtn); return; }
