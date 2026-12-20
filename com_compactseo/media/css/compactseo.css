@@ -205,3 +205,5 @@ mark.cs-diff-ins { background: #c3e6cb; color: #0a3622; padding: 0 .15em; border
 .compactseo .cs-menu-bulk-info { color: #000; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; }
 .compactseo .cs-menu-bulk-actions { margin-left: auto; display: flex; gap: .5rem; flex-wrap: wrap; }
 .compactseo .cs-menu-filter { display: flex; align-items: center; gap: .4rem; }
+.compactseo .cs-goto-menu { padding: 0 .25rem; font-size: .8rem; white-space: nowrap; }
+.compactseo .cs-item.cs-highlight { box-shadow: 0 0 0 3px #f0ad4e; transition: box-shadow .3s; }

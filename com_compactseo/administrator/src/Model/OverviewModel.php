@@ -71,6 +71,12 @@ class OverviewModel extends BaseDatabaseModel
         }
 
         $articleTitles   = $this->loadTitles('#__content', $articleIds);
+        $articleRowsById = [];
+
+        foreach ($this->loadArticleRows() as $articleRow) {
+            $articleRowsById[(int) $articleRow->id] = $articleRow;
+        }
+
         $articleExcerpts = $this->loadExcerpts($articleIds);
         $categoryTitles = $this->loadTitles('#__categories', $categoryIds);
 
@@ -94,6 +100,13 @@ class OverviewModel extends BaseDatabaseModel
             if ($option === 'com_content' && $view === 'article') {
                 $fallbackH1     = $articleTitles[(int) ($q['id'] ?? 0)] ?? '';
                 $fallbackSource = 'article';
+                $articleRow     = $articleRowsById[(int) ($q['id'] ?? 0)] ?? null;
+
+                // "Show Title" off: the first H1 in the article text is the heading of the page.
+                if ($articleRow && !$this->articleHeading($articleRow, $params)['showTitle']) {
+                    $fallbackH1     = $this->articleHeading($articleRow, $params)['textH1'];
+                    $fallbackSource = 'articletext';
+                }
             } elseif ($option === 'com_content' && $view === 'category') {
                 $showCat = $params->get('show_category_title', '');
                 $showCat = $showCat === '' ? $globalShowCatTitle : (int) $showCat;
@@ -153,11 +166,13 @@ class OverviewModel extends BaseDatabaseModel
             ->whereIn($db->quoteName('published'), [0, 1])
             ->where($db->quoteName('link') . ' LIKE ' . $db->quote('index.php?option=com_content&view=article&id=%'));
 
-        $menuByArticle = [];
+        $menuByArticle     = [];
+        $menuParamsArticle = [];
 
         foreach ($db->setQuery($query)->loadObjectList() as $menu) {
             $q = $this->parseLink($menu->link);
-            $menuByArticle[(int) ($q['id'] ?? 0)] = (int) $menu->id;
+            $menuByArticle[(int) ($q['id'] ?? 0)]     = (int) $menu->id;
+            $menuParamsArticle[(int) ($q['id'] ?? 0)] = new Registry($menu->params);
         }
 
         $items = [];
@@ -166,6 +181,7 @@ class OverviewModel extends BaseDatabaseModel
             $attribs  = new Registry($row->attribs);
             $metadata = new Registry($row->metadata);
             $text     = $row->introtext . $row->fulltext;
+            $heading  = $this->articleHeading($row, $menuParamsArticle[(int) $row->id] ?? null);
 
             $items[] = [
                 'id'          => (int) $row->id,
@@ -177,7 +193,9 @@ class OverviewModel extends BaseDatabaseModel
                 'pageTitle'   => (string) $attribs->get('article_page_title', ''),
                 'metaDesc'    => (string) $row->metadesc,
                 'robots'      => (string) $metadata->get('robots', ''),
-                'h1InText'    => preg_match_all('#<h1[\s>]#i', $text),
+                'h1InText'    => $heading['h1InText'],
+                'showTitle'   => $heading['showTitle'],
+                'textH1'      => $heading['textH1'],
                 'menuItemId'  => $menuByArticle[(int) $row->id] ?? 0,
                 'checkedOut'  => (int) $row->checked_out,
                 'editUrl'     => 'index.php?option=com_content&task=article.edit&id=' . (int) $row->id,
@@ -202,8 +220,13 @@ class OverviewModel extends BaseDatabaseModel
         $base = JPATH_ROOT . '/' . $folder;
 
         if ($folder !== '' && is_dir($base)) {
+            // Hidden folders and files (name starts with a dot, such as .tmb with the thumbnails of
+            // FF Explorer / elFinder) are never images of the site itself: skip them.
             $iterator = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($base, \FilesystemIterator::SKIP_DOTS)
+                new \RecursiveCallbackFilterIterator(
+                    new \RecursiveDirectoryIterator($base, \FilesystemIterator::SKIP_DOTS),
+                    static fn (\SplFileInfo $entry) => !str_starts_with($entry->getFilename(), '.')
+                )
             );
 
             $count = 0;
@@ -450,6 +473,35 @@ class OverviewModel extends BaseDatabaseModel
         }
 
         return $info;
+    }
+
+    /**
+     * Is the article title shown (as the H1) and what is the first H1 in the text?
+     * Like com_content: global setting, then the article; on the article's own menu item that menu item wins.
+     *
+     * @return  array{showTitle: bool, textH1: string, h1InText: int}
+     */
+    private function articleHeading(object $row, ?Registry $menuParams): array
+    {
+        $show    = (int) ComponentHelper::getParams('com_content')->get('show_title', 1);
+        $attribs = new Registry($row->attribs);
+
+        foreach ([$attribs->get('show_title', ''), $menuParams ? $menuParams->get('show_title', '') : ''] as $value) {
+            if ($value !== '' && $value !== null) {
+                $show = (int) $value;
+            }
+        }
+
+        $text  = $row->introtext . $row->fulltext;
+        $count = preg_match_all('#<h1[\s>]#i', $text);
+        $first = '';
+
+        if (preg_match('#<h1\b[^>]*>(.*?)</h1>#is', $text, $m)) {
+            $first = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($m[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+            $first = trim(str_replace("\u{00A0}", ' ', $first));
+        }
+
+        return ['showTitle' => $show === 1, 'textH1' => $first, 'h1InText' => $count];
     }
 
     private function loadArticleRows(): array

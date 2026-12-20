@@ -136,6 +136,9 @@
     if (item.fallbackSource === 'article') {
       return { text: item.fallbackH1, extra: [issue('info', T('H1_FROM_ARTICLE'))], from: 'article' };
     }
+    if (item.fallbackSource === 'articletext') {
+      return { text: item.fallbackH1, extra: [issue('info', item.fallbackH1 ? T('H1_FROM_ARTICLE_TEXT') : T('H1_TEXT_NONE'))], from: 'article' };
+    }
     if (item.fallbackSource === 'category') {
       return { text: item.fallbackH1, extra: [issue('info', T('H1_FROM_CATEGORY'))], from: 'category' };
     }
@@ -145,17 +148,40 @@
     return { text: '', extra: [issue('warn', T('H1_NONE'))], from: 'none' };
   }
 
+  /** Does the article's own menu item show a page heading (then that is the H1)? */
+  function menuHeadingOn(item) {
+    const menu = item.menuItemId && lists.menu.find((m) => m.id === item.menuItemId);
+    if (!menu) return null;
+    return (menu.showHeading === '' ? Number(menu.globalHeading) === 1 : menu.showHeading === '1') ? menu : null;
+  }
+
+  /** "Show Title" off and no page heading: the first H1 in the text is the H1 of the page. */
+  function h1FromText(item) {
+    return item.showTitle === false && !menuHeadingOn(item);
+  }
+
   function articleH1Extra(item) {
     const extra = [];
-    if (item.h1InText > 0) extra.push(issue('warn', T('H1_IN_TEXT', item.h1InText)));
-    if (item.menuItemId) {
-      const menu = lists.menu.find((m) => m.id === item.menuItemId);
-      if (menu) {
-        const on = menu.showHeading === '' ? Number(menu.globalHeading) === 1 : menu.showHeading === '1';
-        if (on) extra.push(issue('info', T('H1_FROM_MENU', menu.id)));
-      }
-    }
+    const extraH1 = h1FromText(item) ? Math.max(0, item.h1InText - 1) : item.h1InText;
+    if (extraH1 > 0) extra.push(issue('warn', T('H1_IN_TEXT', extraH1)));
+    const menu = menuHeadingOn(item);
+    if (menu) extra.push(issue('info', T('H1_FROM_MENU', menu.id)));
     return extra;
+  }
+
+  /**
+   * Title hidden: the title line is the article title only, the checks are about the H1 in the text.
+   */
+  function articleTextH1Check(item, value) {
+    const n = len(item.textH1 || '');
+    const issues = [];
+    if (!value) issues.push(issue('error', T('EMPTY')));
+    if (!item.textH1) issues.push(issue('warn', T('H1_TEXT_NONE')));
+    else {
+      issues.push(issue('info', T('H1_TEXT_IS', item.textH1)));
+      if (n > R.h1Max) issues.push(issue('warn', T('H1_TEXT_LONG', n - R.h1Max)));
+    }
+    return { count: n, max: R.h1Max, soft: true, issues: issues.concat(articleH1Extra(item)) };
   }
 
   function checkAlt(usage, value, decorative, fileName) {
@@ -294,7 +320,34 @@
         <input class="form-check-input cs-sitemap-toggle" type="checkbox" role="switch" id="${id}" data-type="${type}" data-id="${item.id}"
           ${!off && !locked ? 'checked' : ''} ${locked ? 'disabled' : ''}>
         <label class="form-check-label small" for="${id}">${esc(T('IN_SITEMAP'))}</label>
-      </div>`;
+      </div>${tab === 'articles' && item.menuItemId && !/noindex/.test(item.robots || '') && lists.menu.some((m) => m.id === item.menuItemId)
+        ? `<button type="button" class="btn btn-link btn-sm cs-goto-menu" data-id="${item.menuItemId}" title="${esc(locked)}">${esc(T('GOTO_MENU_ITEM', item.menuItemId))}</button>` : ''}`;
+  }
+
+  /** Open the Menu items tab at one menu item (all filters off so it is surely visible) and highlight it. */
+  function gotoMenuItem(id) {
+    document.querySelector('#compactseo button[role="tab"][aria-controls="menu"]')?.click();
+    state.filters.menu = 'all';
+    state.menu = '';
+    localStorage.setItem('compactseo.menu', '');
+    const sel = document.getElementById('cs-menu-filter');
+    if (sel) sel.value = '';
+    if (state.search) {
+      state.search = '';
+      const search = document.getElementById('cs-search');
+      if (search) search.value = '';
+      PAGE_TABS.forEach((tab) => applyFilter(tab));
+    }
+    const cards = [...document.querySelectorAll('[data-list="menu"] .cs-item')];
+    const index = cards.findIndex((c) => Number(c.dataset.id) === id);
+    if (index < 0) return;
+    const per = limit.menu || cards.length || 1;
+    page.menu = Math.floor(index / per) + 1;
+    applyFilter('menu');
+    const card = cards[index];
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    card.classList.add('cs-highlight');
+    setTimeout(() => card.classList.remove('cs-highlight'), 2500);
   }
 
   async function toggleSitemap(input) {
@@ -526,7 +579,7 @@
           ${lineHtml({ field: 'page_title', label: T('PAGE_TITLE'), value: item.pageTitle, placeholder: item.title, afterControl: aiButton() })}
           ${lineHtml({ field: 'meta_description', label: T('META_DESC'), value: item.metaDesc, textarea: true, afterControl: proposeButton(item) + aiButton() })}
           ${lineHtml({ field: 'alias', label: T('ALIAS'), value: item.alias })}
-          ${lineHtml({ field: 'title', label: T('H1_TITLE'), value: item.title, afterControl: aiButton('AI_H1_TITLE') })}
+          ${lineHtml({ field: 'title', label: h1FromText(item) ? T('TITLE_HIDDEN_LABEL') : T('H1_TITLE'), value: item.title, afterControl: h1FromText(item) ? '' : aiButton('AI_H1_TITLE') })}
         </div>
       </div>`;
   }
@@ -710,7 +763,7 @@
       if (field === 'page_title') res = checkTitle(tab, it, value);
       else if (field === 'meta_description') res = checkDesc(tab, it, value);
       else if (field === 'alias') res = checkAlias(value);
-      else if (field === 'title') res = h1Check(value, articleH1Extra(it));
+      else if (field === 'title') res = h1FromText(it) ? articleTextH1Check(it, value) : h1Check(value, articleH1Extra(it));
       else if (field === 'h1') {
         const show = line.querySelector('.cs-show').value;
         const h = menuH1(it, show, value);
@@ -2072,6 +2125,8 @@
     });
 
     root.addEventListener('click', (ev) => {
+      const goto = ev.target.closest('.cs-goto-menu');
+      if (goto) { gotoMenuItem(Number(goto.dataset.id)); return; }
       const bulk = ev.target.closest('.cs-menu-bulk');
       if (bulk) {
         const confirmBox = bulk.querySelector('.cs-menu-bulk-confirm');
