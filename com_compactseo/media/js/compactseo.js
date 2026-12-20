@@ -1409,6 +1409,45 @@
     return state.rsseoChecked;
   }
 
+  /**
+   * Word differences between the text in Joomla and the text from RSSEO: words only in Joomla
+   * are marked red (they disappear), words only in RSSEO green (they come in).
+   * Returns null when the texts have too little in common for a useful comparison.
+   */
+  function diffWords(a, b) {
+    const split = (v) => String(v ?? '').trim().split(/\s+/).filter(Boolean);
+    const x = split(a);
+    const y = split(b);
+    if (!x.length || !y.length || x.length * y.length > 250000) return null;
+    const key = (w) => w.toLowerCase();
+    // Longest common subsequence of words.
+    const L = Array.from({ length: x.length + 1 }, () => new Uint16Array(y.length + 1));
+    for (let i = x.length - 1; i >= 0; i -= 1) {
+      for (let j = y.length - 1; j >= 0; j -= 1) {
+        L[i][j] = key(x[i]) === key(y[j]) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+      }
+    }
+    if (L[0][0] / Math.max(x.length, y.length) < 0.4) return null;
+    const outA = [];
+    const outB = [];
+    let i = 0;
+    let j = 0;
+    while (i < x.length || j < y.length) {
+      if (i < x.length && j < y.length && key(x[i]) === key(y[j])) {
+        // Same word, other capitals: mark softly on both sides.
+        if (x[i] === y[j]) { outA.push(esc(x[i])); outB.push(esc(y[j])); } else { outA.push(`<mark class="cs-diff-del">${esc(x[i])}</mark>`); outB.push(`<mark class="cs-diff-ins">${esc(y[j])}</mark>`); }
+        i += 1; j += 1;
+      } else if (j < y.length && (i >= x.length || L[i][j + 1] >= L[i + 1][j])) {
+        outB.push(`<mark class="cs-diff-ins">${esc(y[j])}</mark>`); j += 1;
+      } else {
+        outA.push(`<mark class="cs-diff-del">${esc(x[i])}</mark>`); i += 1;
+      }
+    }
+    // Neighbouring marks become one marked stretch.
+    const join = (list) => list.join(' ').replace(/<\/mark> <mark class="cs-diff-(del|ins)">/g, ' ');
+    return [join(outA), join(outB)];
+  }
+
   function renderRsseo() {
     const box = document.querySelector('[data-list="rsseo"]');
     if (!box || !opts.rsseo) return;
@@ -1433,12 +1472,17 @@
         <td><strong>${esc(m.label)}</strong><br>${badge(typeName(m))}
           ${m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener" class="small">${esc(T('VIEW_PAGE'))}</a>` : ''}</td>
         <td>${esc(fieldName(f))}</td>
-        <td>${filled ? esc(f.current) : `<em class="text-muted">${esc(T('RSSEO_EMPTY'))}</em>`}</td>
-        <td>${esc(f.rsseo)}</td>
+        ${(() => {
+          if (!filled) return `<td><em class="text-muted">${esc(T('RSSEO_EMPTY'))}</em></td><td>${esc(f.rsseo)}</td>`;
+          const d = diffWords(f.current, f.rsseo);
+          return d ? `<td class="cs-diff">${d[0]}</td><td class="cs-diff">${d[1]}</td>`
+            : `<td>${esc(f.current)}</td><td>${esc(f.rsseo)}<br><span class="small cs-diff-other">${esc(T('RSSEO_DIFF_OTHER'))}</span></td>`;
+        })()}
       </tr>`;
     };
-    const group = (label, list) => (list.length
-      ? `<tr class="cs-rsseo-group"><th colspan="5" scope="rowgroup">${esc(label)} (${list.length})</th></tr>${list.map(row).join('')}` : '');
+    const group = (label, list, note = '') => (list.length
+      ? `<tr class="cs-rsseo-group"><th colspan="5" scope="rowgroup">${esc(label)} (${list.length})${note ? `<div class="cs-rsseo-group-note">${esc(note)}</div>` : ''}</th></tr>${list.map(row).join('')}` : '');
+    const lockedOff = off.filter((r) => r.filled).length;
 
     box.innerHTML = `
       ${rsseoResultHtml()}
@@ -1464,11 +1508,14 @@
           <button type="button" class="btn btn-outline-secondary cs-rsseo-all">${esc(T('RSSEO_SELECT_ALL'))}</button>
           <button type="button" class="btn btn-outline-secondary cs-rsseo-none">${esc(T('RSSEO_SELECT_NONE'))}</button>
         </div>
+        ${state.rsseoAllNote ? `<div class="alert alert-info alert-dismissible py-2 cs-rsseo-allnote" role="status">${icon('warn')} ${esc(T('RSSEO_ALL_SWITCHED'))}
+          <button type="button" class="btn-close cs-rsseo-close" aria-label="${esc(T('CLOSE'))}"></button></div>` : ''}
+        ${rows.some((r) => r.filled) ? `<p class="small cs-diff-legend">${esc(T('RSSEO_DIFF_LEGEND_A'))} <mark class="cs-diff-del">${esc(T('RSSEO_DIFF_DEL'))}</mark> ${esc(T('RSSEO_DIFF_LEGEND_B'))} <mark class="cs-diff-ins">${esc(T('RSSEO_DIFF_INS'))}</mark></p>` : ''}
         <div class="table-responsive"><table class="table table-sm cs-rsseo-table">
           <thead><tr><th scope="col"><span class="visually-hidden">${esc(T('RSSEO_SELECT'))}</span></th>
             <th scope="col">${esc(T('RSSEO_ITEM'))}</th><th scope="col">${esc(T('RSSEO_FIELD'))}</th>
             <th scope="col">${esc(T('RSSEO_NOW'))}</th><th scope="col">${esc(T('RSSEO_VALUE', opts.rsseo.name))}</th></tr></thead>
-          <tbody>${group(T('RSSEO_GROUP_ON'), on)}${group(T('RSSEO_GROUP_OFF'), off)}</tbody></table></div>`
+          <tbody>${group(T('RSSEO_GROUP_ON'), on)}${group(T('RSSEO_GROUP_OFF'), off, !overwrite && lockedOff ? T('RSSEO_GROUP_OFF_LOCKED', lockedOff) : '')}</tbody></table></div>`
         : `<p class="alert alert-success">${esc(T('RSSEO_NOTHING', opts.rsseo.name))}</p>`}
       ${unmatched.length ? `<h3 class="h5 mt-4">${esc(T('RSSEO_UNMATCHED', unmatched.length, opts.rsseo.name))}</h3>
         <p>${esc(T('RSSEO_UNMATCHED_DESC'))}</p>
@@ -1584,7 +1631,7 @@
       (src.matched || []).forEach((m) => m.fields.forEach((f) => { if (!f.done) open += 1; }));
       open += ((src.redirects || {}).rows || []).filter((r) => r.status === 'new').length;
     });
-    document.querySelectorAll('[data-count="rsseo"]').forEach((b) => { b.textContent = open || ''; });
+    document.querySelectorAll('[data-count="rsseo"]').forEach((b) => { b.textContent = open || ''; b.title = open ? T('RSSEO_BADGE_TIP', open) : ''; });
   }
 
   async function rsseoImport() {
@@ -1665,6 +1712,7 @@
       }
       if (ev.target.name === 'cs-rsseo-mode') {
         state.rsseoOverwrite = ev.target.value === '1';
+        state.rsseoAllNote = false;
         // Back to "only empty fields": drop filled fields from the selection.
         if (!state.rsseoOverwrite) rsseoRows().filter((r) => r.filled).forEach((r) => selected.delete(r.key));
       } else if (ev.target.classList.contains('cs-redir-check')) {
@@ -1683,6 +1731,7 @@
       if (ev.target.closest('.cs-redir-import')) { importRedirects(ev.target.closest('.cs-redir-import')); return; }
       if (ev.target.closest('.cs-rsseo-close')) {
         if (ev.target.closest('.cs-redir-result')) state.redirResult = null;
+        if (ev.target.closest('.cs-rsseo-allnote')) state.rsseoAllNote = false;
         ev.target.closest('.alert').remove();
         return;
       }
@@ -1690,6 +1739,13 @@
       const none = ev.target.closest('.cs-rsseo-none');
       if (!all && !none) return;
       const selected = rsseoSelection();
+      // "Select all" means all: filled fields can only be ticked when overwriting is allowed,
+      // so the choice switches to that, with a notice that says so.
+      if (all && !state.rsseoOverwrite && rsseoRows().some((r) => r.filled)) {
+        state.rsseoOverwrite = true;
+        state.rsseoAllNote = true;
+      }
+      if (none) state.rsseoAllNote = false;
       rsseoRows().forEach((r) => {
         if (none) selected.delete(r.key);
         else if (!r.filled || state.rsseoOverwrite) selected.add(r.key);

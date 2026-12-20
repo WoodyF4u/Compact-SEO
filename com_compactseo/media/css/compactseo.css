@@ -191,3 +191,9 @@
 .cs-engine-actions { display: flex; flex-direction: column; gap: .35rem; align-items: stretch; flex: 0 0 auto; }
 .compactseo .cs-filterbar .cs-help-filter { margin-left: -.6rem; }
 .compactseo .cs-limit { display: flex; align-items: center; gap: .5rem; }
+
+/* SEO import: differences between the text in Joomla and the imported text. */
+mark.cs-diff-del { background: #f8d7da; color: #58151c; padding: 0 .15em; border-radius: .2rem; text-decoration: line-through; text-decoration-color: #b02a37; }
+mark.cs-diff-ins { background: #c3e6cb; color: #0a3622; padding: 0 .15em; border-radius: .2rem; }
+.cs-diff-other { color: #000; font-style: italic; }
+.cs-rsseo-group-note { font-weight: 400; font-size: .85rem; color: #000; margin-top: .15rem; }

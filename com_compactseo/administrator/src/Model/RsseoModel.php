@@ -144,12 +144,12 @@ class RsseoModel extends BaseDatabaseModel
             $key    = $target['type'] . '|' . $target['id'];
 
             // The title Joomla shows now is the page title, or the item title when that is empty.
-            if ($title !== '' && !isset($seen[$key . '|page_title']) && $title !== ($target['page_title'] ?: $target['fallback'])) {
+            if ($title !== '' && !isset($seen[$key . '|page_title']) && !self::same($title, $target['page_title'] ?: $target['fallback'])) {
                 $seen[$key . '|page_title'] = true;
                 $fields[] = ['field' => 'page_title', 'current' => $target['page_title'], 'rsseo' => $title];
             }
 
-            if ($desc !== '' && !isset($seen[$key . '|meta_description']) && $desc !== $target['meta_description']) {
+            if ($desc !== '' && !isset($seen[$key . '|meta_description']) && !self::same($desc, $target['meta_description'])) {
                 $seen[$key . '|meta_description'] = true;
                 $fields[] = ['field' => 'meta_description', 'current' => $target['meta_description'], 'rsseo' => $desc];
             }
@@ -161,6 +161,16 @@ class RsseoModel extends BaseDatabaseModel
         }
 
         return ['matched' => $matched, 'unmatched' => $unmatched];
+    }
+
+    /**
+     * Same text for a reader: differences in spaces, line breaks or HTML entities (&amp;, &nbsp;) do not count.
+     */
+    public static function same(string $a, string $b): bool
+    {
+        $clean = fn (string $v) => trim(preg_replace('#\s+#u', ' ', str_replace("\u{00A0}", ' ', html_entity_decode($v, ENT_QUOTES | ENT_HTML5, 'UTF-8'))));
+
+        return $clean($a) === $clean($b);
     }
 
     /** RSSEO: only rows edited by hand (modified = 1); crawled rows hold what Joomla already showed. */
