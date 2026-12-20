@@ -169,6 +169,22 @@ class SearchEngineModel extends BaseDatabaseModel
     }
 
     /**
+     * The code in BingSiteAuth.xml (<user>…</user>): the same code as Bing's msvalidate.01 meta tag.
+     */
+    public function bingFileCode(): string
+    {
+        foreach ($this->rootFiles('bing') as $name) {
+            $xml = (string) @file_get_contents(JPATH_ROOT . '/' . $name, false, null, 0, 4096);
+
+            if (preg_match('#<user>\s*([A-Za-z0-9]+)\s*</user>#i', $xml, $m)) {
+                return $m[1];
+            }
+        }
+
+        return '';
+    }
+
+    /**
      * Verification files that Google (google…html) or Bing (BingSiteAuth.xml) asked to upload.
      */
     private function rootFiles(string $engine): array

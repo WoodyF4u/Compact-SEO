@@ -332,9 +332,9 @@ class RenameModel extends BaseDatabaseModel
     /**
      * Put our block in $text: in place of an existing one, otherwise at the top.
      */
-    private function placeBlock(string $text, string $block): string
+    private function placeBlock(string $text, string $block, string $begin = self::HTACCESS_BEGIN, string $end = self::HTACCESS_END): string
     {
-        $pattern = '#' . preg_quote(self::HTACCESS_BEGIN, '#') . '.*?' . preg_quote(self::HTACCESS_END, '#') . '\R?#s';
+        $pattern = '#' . preg_quote($begin, '#') . '.*?' . preg_quote($end, '#') . '\R?#s';
 
         if (preg_match($pattern, $text)) {
             // Replace the first block, drop any further copies.
@@ -372,6 +372,88 @@ class RenameModel extends BaseDatabaseModel
             @unlink($file . '.cs-tmp');
             throw new \RuntimeException(Text::sprintf('COM_COMPACTSEO_ERROR_WRITE', '.htaccess'));
         }
+    }
+
+    public const ALLOW_BEGIN = '# BEGIN Compact SEO - allow files';
+    public const ALLOW_END   = '# END Compact SEO - allow files';
+
+    /**
+     * Make sure files in the root that search engines must be able to read (the IndexNow key file)
+     * are not blocked by Admin Tools' front-end protection: a short allow block at the top of
+     * .htaccess, and the file in Admin Tools' "Allow direct access to these files", so the next
+     * .htaccess that Admin Tools writes allows it too. Only when Admin Tools is in use.
+     * Returns true when something was changed.
+     */
+    public function allowFiles(array $files): bool
+    {
+        $file = JPATH_ROOT . '/.htaccess';
+        $at   = $this->adminToolsConfig();
+
+        if ($at === null || !is_file($file) || !is_writable($file)) {
+            return false;
+        }
+
+        $files = array_values(array_unique(array_filter($files, fn ($f) => preg_match('#^[A-Za-z0-9._-]+$#', $f))));
+        sort($files);
+        $block = '';
+
+        if ($files) {
+            Factory::getApplication()->getLanguage()->load('com_compactseo', JPATH_ADMINISTRATOR . '/components/com_compactseo');
+            $block = self::ALLOW_BEGIN . "\n"
+                . '# ' . str_replace(["\r", "\n"], ' ', Text::_('COM_COMPACTSEO_HTACCESS_ALLOW_COMMENT')) . "\n"
+                . "<IfModule mod_rewrite.c>\nRewriteEngine On\n";
+
+            foreach ($files as $name) {
+                $block .= 'RewriteRule ^' . preg_quote($name, '') . '$ - [L]' . "\n";
+            }
+
+            $block .= "</IfModule>\n" . self::ALLOW_END . "\n";
+        }
+
+        $changed = false;
+
+        // Admin Tools: the exceptions list and the custom rules at the top.
+        $config     = $at['config'];
+        $exceptions = (array) ($config['exceptionfiles'] ?? []);
+
+        foreach ($files as $name) {
+            if (!\in_array($name, $exceptions, true)) {
+                $exceptions[] = $name;
+            }
+        }
+
+        $custhead = rtrim($this->placeBlock(str_replace("\r\n", "\n", (string) ($config['custhead'] ?? '')), $block, self::ALLOW_BEGIN, self::ALLOW_END), "\n");
+
+        if ($exceptions !== (array) ($config['exceptionfiles'] ?? []) || $custhead !== rtrim((string) ($config['custhead'] ?? ''), "\n")) {
+            $config['exceptionfiles']  = $exceptions;
+            $config['custhead']        = $custhead;
+            $at['cparams']['htconfig'] = base64_encode((string) json_encode($config));
+            $db = $this->getDatabase();
+            $db->setQuery(
+                $db->getQuery(true)
+                    ->update($db->quoteName('#__admintools_storage'))
+                    ->set($db->quoteName('value') . ' = ' . $db->quote((string) json_encode($at['cparams'])))
+                    ->where($db->quoteName('key') . ' = ' . $db->quote('cparams'))
+            )->execute();
+            $changed = true;
+        }
+
+        $old     = (string) file_get_contents($file);
+        $content = $this->placeBlock($old, $block, self::ALLOW_BEGIN, self::ALLOW_END);
+
+        if ($content !== $old) {
+            $perms = fileperms($file) & 0777;
+
+            if (file_put_contents($file . '.cs-tmp', $content) === false || !@chmod($file . '.cs-tmp', $perms) || !rename($file . '.cs-tmp', $file)) {
+                @unlink($file . '.cs-tmp');
+
+                return $changed;
+            }
+
+            $changed = true;
+        }
+
+        return $changed;
     }
 
     /**

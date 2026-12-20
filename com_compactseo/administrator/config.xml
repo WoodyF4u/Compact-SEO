@@ -64,8 +64,8 @@
 	<fieldset name="engines" label="COM_COMPACTSEO_CONFIG_ENGINES">
 		<field name="note_engines" type="note" class="alert alert-info w-100" label="COM_COMPACTSEO_CONFIG_ENGINES_NOTE" description="COM_COMPACTSEO_CONFIG_ENGINES_NOTE_DESC" />
 		<field name="engines_status" type="EngineStatus" part="engines" label="COM_COMPACTSEO_CONFIG_ENGINES_STATUS" description="COM_COMPACTSEO_CONFIG_ENGINES_STATUS_DESC" />
-		<field name="google_verify" type="text" default="" filter="string" label="COM_COMPACTSEO_CONFIG_GOOGLE_VERIFY" description="COM_COMPACTSEO_CONFIG_GOOGLE_VERIFY_DESC" />
-		<field name="bing_verify" type="text" default="" filter="string" label="COM_COMPACTSEO_CONFIG_BING_VERIFY" description="COM_COMPACTSEO_CONFIG_BING_VERIFY_DESC" />
+		<field name="google_verify" type="VerifyCode" engine="google" default="" filter="string" label="COM_COMPACTSEO_CONFIG_GOOGLE_VERIFY" description="COM_COMPACTSEO_CONFIG_GOOGLE_VERIFY_DESC" />
+		<field name="bing_verify" type="VerifyCode" engine="bing" default="" filter="string" label="COM_COMPACTSEO_CONFIG_BING_VERIFY" description="COM_COMPACTSEO_CONFIG_BING_VERIFY_DESC" />
 		<field name="engines_notice" type="radio" layout="joomla.form.field.radio.switcher" default="1" filter="integer" label="COM_COMPACTSEO_CONFIG_ENGINES_NOTICE" description="COM_COMPACTSEO_CONFIG_ENGINES_NOTICE_DESC">
 			<option value="0">JNO</option>
 			<option value="1">JYES</option>

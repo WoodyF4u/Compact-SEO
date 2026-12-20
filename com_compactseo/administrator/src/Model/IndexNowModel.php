@@ -118,7 +118,9 @@ class IndexNowModel extends BaseDatabaseModel
             return ['code' => 0, 'count' => 0, 'ok' => true, 'message' => ''];
         }
 
-        if (!$this->ensureKeyFile()) {
+        if ($this->ensureKeyFile()) {
+            $this->allowKeyFile();
+        } else {
             return $this->remember(['code' => 0, 'count' => \count($urls), 'ok' => false,
                 'message' => Text::sprintf('COM_COMPACTSEO_INDEXNOW_NO_KEYFILE', $this->keyFileName())], $urls, $reason);
         }
@@ -138,11 +140,20 @@ class IndexNowModel extends BaseDatabaseModel
                 'message' => Text::sprintf('COM_COMPACTSEO_INDEXNOW_NO_CONNECTION', $e->getMessage())], $urls, $reason);
         }
 
-        $known = [200 => 'OK', 202 => 'ACCEPTED', 400 => 'BAD_REQUEST', 403 => 'FORBIDDEN', 422 => 'UNPROCESSABLE', 429 => 'TOO_MANY'];
-        $ok    = $code === 200 || $code === 202;
+        $known   = [200 => 'OK', 202 => 'ACCEPTED', 400 => 'BAD_REQUEST', 403 => 'FORBIDDEN', 422 => 'UNPROCESSABLE', 429 => 'TOO_MANY'];
+        $ok      = $code === 200 || $code === 202;
+        $message = Text::_('COM_COMPACTSEO_INDEXNOW_CODE_' . ($known[$code] ?? 'OTHER'));
 
-        return $this->remember(['code' => $code, 'count' => \count($urls), 'ok' => $ok,
-            'message' => Text::_('COM_COMPACTSEO_INDEXNOW_CODE_' . ($known[$code] ?? 'OTHER'))], $urls, $reason);
+        // Key refused: see for ourselves whether the key file can be read from outside.
+        if ($code === 403) {
+            $check = $this->checkKeyFile();
+
+            if ($check !== '') {
+                $message .= ' ' . $check;
+            }
+        }
+
+        return $this->remember(['code' => $code, 'count' => \count($urls), 'ok' => $ok, 'message' => $message], $urls, $reason);
     }
 
     /**
@@ -167,8 +178,8 @@ class IndexNowModel extends BaseDatabaseModel
         $enabled = $this->isEnabled();
         $last    = json_decode((string) $params->get('indexnow_last', ''), true) ?: null;
 
-        if ($enabled) {
-            $this->ensureKeyFile();
+        if ($enabled && $this->ensureKeyFile()) {
+            $this->allowKeyFile();
         }
 
         return [
@@ -180,6 +191,44 @@ class IndexNowModel extends BaseDatabaseModel
             'adopted'  => $enabled && (int) $params->get('indexnow_adopted', 0) === 1,
             'local'    => $this->isLocal(),
         ];
+    }
+
+    /**
+     * Read the key file through the website, as a search engine does. Returns an explanation
+     * when that fails or gives something else than the key, otherwise an empty string.
+     */
+    public function checkKeyFile(): string
+    {
+        try {
+            $response = HttpFactory::getHttp()->get($this->keyUrl(), ['User-Agent' => 'Mozilla/5.0 (compatible; Compact SEO key check)'], 5);
+            $code     = (int) $response->code;
+            $body     = trim((string) $response->body);
+        } catch (\Throwable $e) {
+            return Text::sprintf('COM_COMPACTSEO_INDEXNOW_CHECK_FAILED', $e->getMessage());
+        }
+
+        if ($code !== 200) {
+            return Text::sprintf('COM_COMPACTSEO_INDEXNOW_CHECK_HTTP', $this->keyFileName(), $code);
+        }
+
+        if ($body !== $this->getKey()) {
+            return Text::sprintf('COM_COMPACTSEO_INDEXNOW_CHECK_CONTENT', $this->keyFileName());
+        }
+
+        return Text::_('COM_COMPACTSEO_INDEXNOW_CHECK_OK');
+    }
+
+    /**
+     * Admin Tools' front-end protection blocks most files in the root: allow the key file.
+     */
+    private function allowKeyFile(): void
+    {
+        try {
+            Factory::getApplication()->bootComponent('com_compactseo')->getMVCFactory()
+                ->createModel('Rename', 'Administrator', ['ignore_request' => true])->allowFiles([$this->keyFileName()]);
+        } catch (\Throwable $e) {
+            // Never stop for this.
+        }
     }
 
     /**
