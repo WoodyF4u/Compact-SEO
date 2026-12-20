@@ -42,12 +42,14 @@ class IndexNowModel extends BaseDatabaseModel
      */
     public function getKey(): string
     {
-        $key = (string) ComponentHelper::getParams('com_compactseo')->get('indexnow_key', '');
+        // Read from the database: a cached copy of the options could still hold an old key.
+        $key = (string) SeoHelper::freshParam('indexnow_key', '');
 
         if (!preg_match('#^[A-Za-z0-9-]{8,128}$#', $key)) {
             // A key file that is already there (from RSSEO, another extension or made by hand)
             // is used as it is: the search engines already know that key for this site.
-            $existing = $this->existingKey();
+            // After "Make a new key" another extension's key file is never taken over again.
+            $existing = (int) SeoHelper::freshParam('indexnow_noadopt', 0) === 1 ? '' : $this->existingKey();
             $key      = $existing !== '' ? $existing : bin2hex(random_bytes(16));
             SeoHelper::storeParams(['indexnow_key' => $key, 'indexnow_adopted' => $existing !== '' ? 1 : 0]);
         }
@@ -58,7 +60,7 @@ class IndexNowModel extends BaseDatabaseModel
     /**
      * An IndexNow key file in the site root: <key>.txt that contains exactly its own name.
      */
-    public function existingKey(): string
+    public function existingKey(string $except = ''): string
     {
         foreach (scandir(JPATH_ROOT) ?: [] as $name) {
             if (!preg_match('#^([A-Za-z0-9-]{8,128})\.txt$#', $name, $m) || !is_file(JPATH_ROOT . '/' . $name)
@@ -66,7 +68,7 @@ class IndexNowModel extends BaseDatabaseModel
                 continue;
             }
 
-            if (trim((string) file_get_contents(JPATH_ROOT . '/' . $name)) === $m[1]) {
+            if ($m[1] !== $except && trim((string) file_get_contents(JPATH_ROOT . '/' . $name)) === $m[1]) {
                 return $m[1];
             }
         }
@@ -189,6 +191,7 @@ class IndexNowModel extends BaseDatabaseModel
             'keyFile'  => $enabled && is_file(JPATH_ROOT . '/' . $this->keyFileName()),
             'last'     => $last,
             'adopted'  => $enabled && (int) $params->get('indexnow_adopted', 0) === 1,
+            'others'   => $this->otherIndexNow(),
             'local'    => $this->isLocal(),
         ];
     }
@@ -199,32 +202,73 @@ class IndexNowModel extends BaseDatabaseModel
      */
     public function newKey(): array
     {
-        $oldKey  = (string) ComponentHelper::getParams('com_compactseo')->get('indexnow_key', '');
+        $oldKey  = (string) SeoHelper::freshParam('indexnow_key', '');
         $oldFile = preg_match('#^[A-Za-z0-9-]{8,128}$#', $oldKey) ? $oldKey . '.txt' : '';
 
         $key = bin2hex(random_bytes(16));
-        SeoHelper::storeParams(['indexnow_key' => $key, 'indexnow_adopted' => 0, 'indexnow_last' => '']);
+        SeoHelper::storeParams(['indexnow_key' => $key, 'indexnow_adopted' => 0, 'indexnow_noadopt' => 1, 'indexnow_last' => '']);
 
         if (!$this->ensureKeyFile()) {
             throw new \RuntimeException(Text::sprintf('COM_COMPACTSEO_INDEXNOW_NO_KEYFILE', $this->keyFileName()));
         }
 
+        // Remove every old IndexNow key file in the root (a file <key>.txt that holds exactly
+        // its own name), so no old key can be found or taken over again.
         $removed = false;
-        $path    = JPATH_ROOT . '/' . $oldFile;
+        $old     = [];
 
-        if ($oldFile !== '' && is_file($path) && trim((string) file_get_contents($path)) === $oldKey) {
-            $removed = @unlink($path);
+        while (($found = $this->existingKey($key)) !== '') {
+            $old[] = $found . '.txt';
+
+            if (!@unlink(JPATH_ROOT . '/' . $found . '.txt')) {
+                break;
+            }
+
+            $removed = true;
         }
+
+        $oldFile = $old ? implode(', ', $old) : $oldFile;
 
         try {
             Factory::getApplication()->bootComponent('com_compactseo')->getMVCFactory()
                 ->createModel('Rename', 'Administrator', ['ignore_request' => true])
-                ->allowFiles([$this->keyFileName()], $oldFile !== '' ? [$oldFile] : []);
+                ->allowFiles([$this->keyFileName()], $old ?: ($oldFile !== '' ? [$oldFile] : []));
         } catch (\Throwable $e) {
             // Never stop for this.
         }
 
-        return ['old' => $oldFile, 'removed' => $removed, 'new' => $this->keyFileName()];
+        return ['old' => $oldFile, 'removed' => $removed, 'new' => $this->keyFileName(), 'key' => $key];
+    }
+
+    /**
+     * Other extensions that still report to IndexNow themselves (with their own key):
+     * RSSEO (option "enable_indexnow" in its component options). Returns their names.
+     */
+    public function otherIndexNow(): array
+    {
+        $names = [];
+
+        if (ComponentHelper::isEnabled('com_rsseo')) {
+            try {
+                $db  = $this->getDatabase();
+                $row = $db->setQuery(
+                    $db->getQuery(true)
+                        ->select($db->quoteName('params'))
+                        ->from($db->quoteName('#__extensions'))
+                        ->where($db->quoteName('element') . ' = ' . $db->quote('com_rsseo'))
+                        ->where($db->quoteName('type') . ' = ' . $db->quote('component'))
+                )->loadResult();
+                $config = json_decode((string) $row, true) ?: [];
+
+                if ((string) ($config['enable_indexnow'] ?? '0') === '1') {
+                    $names[] = 'RSSEO';
+                }
+            } catch (\Throwable $e) {
+                // Not readable: say nothing.
+            }
+        }
+
+        return $names;
     }
 
     /**

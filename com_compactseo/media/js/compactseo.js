@@ -1158,6 +1158,7 @@
           <li>${ix.keyFile ? `${icon('ok')} ${esc(T('IN_KEYFILE_OK'))}<br><a href="${esc(ix.keyUrl)}" target="_blank" rel="noopener">${esc(ix.keyUrl)}</a>` : `${icon('error')} ${esc(T('IN_KEYFILE_MISSING'))}`}</li>
           ${ix.local ? `<li>${icon('warn')} ${esc(T('IN_LOCAL'))}</li>` : ''}
           ${ix.adopted ? `<li>${icon('ok')} ${esc(T('IN_ADOPTED'))}</li>` : ''}
+          ${(ix.others || []).map((name) => `<li>${icon('warn')} ${esc(T('IN_OTHER', name))}</li>`).join('')}
           <li>${last ? `${icon(last.ok ? 'ok' : 'warn')} ${esc(T(last.reason === 'all' ? 'IN_LAST_ALL' : 'IN_LAST_AUTO', when, last.count))}
               <br><span class="small">${esc(last.code ? `${last.code}: ${last.message}` : last.message)}</span>
               ${last.urls && last.urls.length ? `<ul class="small mb-0">${last.urls.map((u) => `<li>${esc(u)}</li>`).join('')}${last.count > last.urls.length ? `<li>…</li>` : ''}</ul>` : ''}`

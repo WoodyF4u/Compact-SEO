@@ -52,18 +52,25 @@ document.addEventListener('DOMContentLoaded', () => {
     ev.currentTarget.disabled = true;
     const body = new FormData();
     body.append('{$tok}', '1');
-    let text, ok = false;
+    let text, ok = false, j = null;
     try {
       const r = await fetch('{$url}', { method: 'POST', body, credentials: 'same-origin' });
       const t = await r.text();
-      const j = JSON.parse(t.slice(t.indexOf('{')));
+      j = JSON.parse(t.slice(t.indexOf('{')));
       ok = j.success; text = ok ? j.data.text : j.message;
     } catch (e) { text = e.message; }
     confirm.classList.add('d-none');
     ask.disabled = ok;
     out.className = 'cs-out alert mt-2 mb-0 ' + (ok ? 'alert-success' : 'alert-danger');
     out.textContent = text;
-    if (ok) { const key = document.getElementById('jform_indexnow_key'); if (key) key.value = ''; }
+    // Keep the form in step: saving the options afterwards must not bring the old key back.
+    if (ok) {
+      const set = (name, value) => { const el = document.getElementById('jform_' + name); if (el) el.value = value; };
+      set('indexnow_key', j.data.result.key);
+      set('indexnow_adopted', '0');
+      set('indexnow_noadopt', '1');
+      set('indexnow_last', '');
+    }
   });
 });
 JS);
@@ -95,6 +102,10 @@ JS);
                 } elseif ($status['keyFile']) {
                     $lines[] = $ok . Text::sprintf($status['adopted'] ? 'COM_COMPACTSEO_STATUS_IN_ADOPTED' : 'COM_COMPACTSEO_STATUS_IN_OK', '<code>' . $esc(basename($status['keyUrl'])) . '</code>');
                     $lines[] = $this->newKeyButton(basename($status['keyUrl']));
+
+                    foreach ($status['others'] ?? [] as $other) {
+                        $lines[] = $warn . Text::sprintf('COM_COMPACTSEO_STATUS_IN_OTHER', $esc($other));
+                    }
                 } else {
                     $lines[] = $warn . Text::_('COM_COMPACTSEO_STATUS_IN_MISSING');
                 }

@@ -59,6 +59,7 @@
 		<field name="indexnow_key" type="text" readonly="true" filter="cmd" showon="indexnow:1" label="COM_COMPACTSEO_CONFIG_INDEXNOW_KEY" description="COM_COMPACTSEO_CONFIG_INDEXNOW_KEY_DESC" />
 		<field name="indexnow_last" type="hidden" filter="raw" />
 		<field name="indexnow_adopted" type="hidden" filter="integer" />
+		<field name="indexnow_noadopt" type="hidden" filter="integer" />
 		<field name="sitemap_exclude_options" type="text" default="com_users,com_finder,com_search,com_config,com_mailto,com_wrapper" filter="string" label="COM_COMPACTSEO_CONFIG_SITEMAP_EXCLUDE" description="COM_COMPACTSEO_CONFIG_SITEMAP_EXCLUDE_DESC" />
 	</fieldset>
 	<fieldset name="engines" label="COM_COMPACTSEO_CONFIG_ENGINES">

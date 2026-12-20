@@ -201,6 +201,33 @@ abstract class SeoHelper
         foreach ($values as $key => $value) {
             $cached->set($key, $value);
         }
+
+        // Joomla keeps component options in the "_system" cache when caching is on: without
+        // cleaning it, the next request would still see the old values (e.g. an old IndexNow key).
+        try {
+            Factory::getContainer()->get(\Joomla\CMS\Cache\CacheControllerFactoryInterface::class)
+                ->createCacheController('callback', ['defaultgroup' => '_system'])->clean('_system');
+        } catch (\Throwable $e) {
+            // No cache to clean.
+        }
+    }
+
+    /**
+     * One option read straight from the database, not from Joomla's (possibly cached) copy.
+     */
+    public static function freshParam(string $name, mixed $default = ''): mixed
+    {
+        $db    = Factory::getContainer()->get(DatabaseInterface::class);
+        $json  = $db->setQuery(
+            $db->getQuery(true)
+                ->select($db->quoteName('params'))
+                ->from($db->quoteName('#__extensions'))
+                ->where($db->quoteName('element') . ' = ' . $db->quote('com_compactseo'))
+                ->where($db->quoteName('type') . ' = ' . $db->quote('component'))
+        )->loadResult();
+        $params = json_decode((string) $json, true) ?: [];
+
+        return $params[$name] ?? $default;
     }
 
     /**
