@@ -879,7 +879,7 @@
 
     const counter = document.querySelector(`[data-count="${tab}"]`);
     if (counter) counter.textContent = open ? String(open) : '';
-    if (tab === 'menu') renderMenuBulk();
+    if (tab === 'menu') { updateMenuCounts(filter); renderMenuBulk(); }
 
     let empty = container.querySelector('.cs-empty');
     if (!matching.length) {
@@ -1856,9 +1856,35 @@
     wrap.innerHTML = `<label for="cs-menu-filter" class="visually-hidden">${esc(T('MENU_FILTER'))}</label>
       <select id="cs-menu-filter" class="form-select" title="${esc(T('MENU_FILTER'))}">
         <option value="">${esc(T('MENU_ALL'))}</option>
-        ${names.map((n) => `<option value="${esc(n)}" ${n === current ? 'selected' : ''}>${esc(n)} (${lists.menu.filter((it) => it.menu === n).length})</option>`).join('')}
+        ${names.map((n) => `<option value="${esc(n)}" ${n === current ? 'selected' : ''}>${esc(n)}</option>`).join('')}
       </select> ${helpLink('menu-filter')}`;
     bar.querySelector('.cs-search')?.insertAdjacentElement('afterend', wrap);
+  }
+
+  /**
+   * The numbers in the menu list follow the filter buttons: with "not complete" the open items
+   * of each menu (the same count as on the tab), with "ignored" the items with an ignored check,
+   * otherwise all items.
+   */
+  function updateMenuCounts(filter) {
+    const select = document.getElementById('cs-menu-filter');
+    if (!select) return;
+    const counts = {};
+    let total = 0;
+    document.querySelectorAll('[data-list="menu"] .cs-item').forEach((card) => {
+      const it = findItem('menu', Number(card.dataset.id));
+      if (!it) return;
+      let hit = true;
+      if (filter === 'open') hit = card.dataset.level === 'warn' || card.dataset.level === 'error';
+      else if (filter === 'ignored') hit = !!card.querySelector('.cs-line.cs-user-ignored');
+      if (!hit) return;
+      counts[it.menu] = (counts[it.menu] || 0) + 1;
+      total += 1;
+    });
+    [...select.options].forEach((o) => {
+      const n = o.value ? (counts[o.value] || 0) : total;
+      o.textContent = `${o.value || T('MENU_ALL')} (${n})`;
+    });
   }
 
   /**
