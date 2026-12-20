@@ -384,7 +384,7 @@ class RenameModel extends BaseDatabaseModel
      * .htaccess that Admin Tools writes allows it too. Only when Admin Tools is in use.
      * Returns true when something was changed.
      */
-    public function allowFiles(array $files): bool
+    public function allowFiles(array $files, array $remove = []): bool
     {
         $file = JPATH_ROOT . '/.htaccess';
         $at   = $this->adminToolsConfig();
@@ -414,7 +414,7 @@ class RenameModel extends BaseDatabaseModel
 
         // Admin Tools: the exceptions list and the custom rules at the top.
         $config     = $at['config'];
-        $exceptions = (array) ($config['exceptionfiles'] ?? []);
+        $exceptions = array_values(array_filter((array) ($config['exceptionfiles'] ?? []), fn ($f) => !\in_array($f, $remove, true)));
 
         foreach ($files as $name) {
             if (!\in_array($name, $exceptions, true)) {

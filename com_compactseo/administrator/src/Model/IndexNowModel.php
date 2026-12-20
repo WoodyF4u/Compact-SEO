@@ -194,6 +194,40 @@ class IndexNowModel extends BaseDatabaseModel
     }
 
     /**
+     * Start again with a new key, for when the search engines keep refusing the old one.
+     * The old key file is removed (only when it holds exactly the old key) and Admin Tools is updated.
+     */
+    public function newKey(): array
+    {
+        $oldKey  = (string) ComponentHelper::getParams('com_compactseo')->get('indexnow_key', '');
+        $oldFile = preg_match('#^[A-Za-z0-9-]{8,128}$#', $oldKey) ? $oldKey . '.txt' : '';
+
+        $key = bin2hex(random_bytes(16));
+        SeoHelper::storeParams(['indexnow_key' => $key, 'indexnow_adopted' => 0, 'indexnow_last' => '']);
+
+        if (!$this->ensureKeyFile()) {
+            throw new \RuntimeException(Text::sprintf('COM_COMPACTSEO_INDEXNOW_NO_KEYFILE', $this->keyFileName()));
+        }
+
+        $removed = false;
+        $path    = JPATH_ROOT . '/' . $oldFile;
+
+        if ($oldFile !== '' && is_file($path) && trim((string) file_get_contents($path)) === $oldKey) {
+            $removed = @unlink($path);
+        }
+
+        try {
+            Factory::getApplication()->bootComponent('com_compactseo')->getMVCFactory()
+                ->createModel('Rename', 'Administrator', ['ignore_request' => true])
+                ->allowFiles([$this->keyFileName()], $oldFile !== '' ? [$oldFile] : []);
+        } catch (\Throwable $e) {
+            // Never stop for this.
+        }
+
+        return ['old' => $oldFile, 'removed' => $removed, 'new' => $this->keyFileName()];
+    }
+
+    /**
      * Read the key file through the website, as a search engine does. Returns an explanation
      * when that fails or gives something else than the key, otherwise an empty string.
      */

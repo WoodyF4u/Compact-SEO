@@ -23,6 +23,60 @@ class EngineStatusField extends FormField
 {
     protected $type = 'EngineStatus';
 
+    /**
+     * Button "Make a new key", with a confirmation in the page (no browser dialog).
+     */
+    private function newKeyButton(string $file): string
+    {
+        $app = Factory::getApplication();
+
+        if (!$app->getIdentity()->authorise('core.admin', 'com_compactseo')) {
+            return '';
+        }
+
+        $esc  = fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+        $url  = \Joomla\CMS\Router\Route::_('index.php?option=com_compactseo&task=seo.indexnowkey&format=json', false);
+        $tok  = \Joomla\CMS\Session\Session::getFormToken();
+        $id   = 'cs-newkey-' . $this->id;
+
+        $app->getDocument()->getWebAssetManager()->addInlineScript(<<<JS
+document.addEventListener('DOMContentLoaded', () => {
+  const box = document.getElementById('{$id}');
+  if (!box) return;
+  const ask = box.querySelector('.cs-ask');
+  const confirm = box.querySelector('.cs-confirm');
+  const out = box.querySelector('.cs-out');
+  ask.addEventListener('click', () => confirm.classList.remove('d-none'));
+  box.querySelector('.cs-no').addEventListener('click', () => confirm.classList.add('d-none'));
+  box.querySelector('.cs-yes').addEventListener('click', async (ev) => {
+    ev.currentTarget.disabled = true;
+    const body = new FormData();
+    body.append('{$tok}', '1');
+    let text, ok = false;
+    try {
+      const r = await fetch('{$url}', { method: 'POST', body, credentials: 'same-origin' });
+      const t = await r.text();
+      const j = JSON.parse(t.slice(t.indexOf('{')));
+      ok = j.success; text = ok ? j.data.text : j.message;
+    } catch (e) { text = e.message; }
+    confirm.classList.add('d-none');
+    ask.disabled = ok;
+    out.className = 'cs-out alert mt-2 mb-0 ' + (ok ? 'alert-success' : 'alert-danger');
+    out.textContent = text;
+    if (ok) { const key = document.getElementById('jform_indexnow_key'); if (key) key.value = ''; }
+  });
+});
+JS);
+
+        return '<div id="' . $id . '" class="mt-2">'
+            . '<button type="button" class="btn btn-sm btn-outline-secondary cs-ask">' . Text::_('COM_COMPACTSEO_JS_IN_NEWKEY') . '</button>'
+            . '<div class="cs-confirm alert alert-warning mt-2 mb-0 d-none"><p class="mb-2">'
+            . str_replace('%1', $esc($file), $esc(Text::_('COM_COMPACTSEO_JS_IN_NEWKEY_CONFIRM'))) . '</p>'
+            . '<button type="button" class="btn btn-sm btn-warning cs-yes">' . Text::_('COM_COMPACTSEO_JS_IN_NEWKEY_YES') . '</button> '
+            . '<button type="button" class="btn btn-sm btn-outline-secondary cs-no">' . Text::_('COM_COMPACTSEO_JS_ROR_NO') . '</button></div>'
+            . '<div class="cs-out" role="status"></div></div>';
+    }
+
     protected function getInput()
     {
         $factory = Factory::getApplication()->bootComponent('com_compactseo')->getMVCFactory();
@@ -40,6 +94,7 @@ class EngineStatusField extends FormField
                     $lines[] = $warn . Text::_('COM_COMPACTSEO_STATUS_IN_OFF');
                 } elseif ($status['keyFile']) {
                     $lines[] = $ok . Text::sprintf($status['adopted'] ? 'COM_COMPACTSEO_STATUS_IN_ADOPTED' : 'COM_COMPACTSEO_STATUS_IN_OK', '<code>' . $esc(basename($status['keyUrl'])) . '</code>');
+                    $lines[] = $this->newKeyButton(basename($status['keyUrl']));
                 } else {
                     $lines[] = $warn . Text::_('COM_COMPACTSEO_STATUS_IN_MISSING');
                 }

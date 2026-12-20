@@ -179,6 +179,25 @@ class SeoController extends BaseController
     }
 
     /**
+     * IndexNow: replace the key (and its file) with a new one.
+     */
+    public function indexnowkey(): void
+    {
+        $this->respond(function () {
+            if (!$this->app->getIdentity()->authorise('core.admin', 'com_compactseo')) {
+                throw new \RuntimeException(Text::_('JERROR_ALERTNOAUTHOR'));
+            }
+
+            /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\IndexNowModel $model */
+            $model  = $this->getModel('IndexNow', 'Administrator', ['ignore_request' => true]);
+            $result = $model->newKey();
+
+            return ['indexnow' => $model->getStatus(), 'result' => $result,
+                'text' => Text::sprintf($result['removed'] ? 'COM_COMPACTSEO_INDEXNOW_NEWKEY_REMOVED' : 'COM_COMPACTSEO_INDEXNOW_NEWKEY', $result['new'], $result['old'])];
+        }, 'COM_COMPACTSEO_ENGINE_SAVED');
+    }
+
+    /**
      * The user confirms (or undoes) that the site has been added to Google Search Console or Bing Webmaster Tools.
      */
     public function engine(): void

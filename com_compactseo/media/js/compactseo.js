@@ -1163,7 +1163,15 @@
               ${last.urls && last.urls.length ? `<ul class="small mb-0">${last.urls.map((u) => `<li>${esc(u)}</li>`).join('')}${last.count > last.urls.length ? `<li>…</li>` : ''}</ul>` : ''}`
             : `${icon('info')} ${esc(T('IN_NEVER'))}`}</li>
         </ul>
-        ${sm.canAdmin ? `<button type="button" class="btn btn-outline-primary cs-in-all">${esc(T('IN_SEND_ALL'))}</button>` : ''}
+        ${sm.canAdmin ? `<div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-outline-primary cs-in-all">${esc(T('IN_SEND_ALL'))}</button>
+            <button type="button" class="btn btn-outline-secondary cs-in-newkey-ask">${esc(T('IN_NEWKEY'))}</button>
+          </div>
+          <div class="cs-in-newkey-confirm alert alert-warning mt-2 mb-0 d-none">
+            <p class="mb-2">${esc(T('IN_NEWKEY_CONFIRM', ix.keyUrl ? ix.keyUrl.split('/').pop() : ''))}</p>
+            <button type="button" class="btn btn-sm btn-warning cs-in-newkey-yes">${esc(T('IN_NEWKEY_YES'))}</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary cs-in-newkey-no">${esc(T('ROR_NO'))}</button>
+          </div>` : ''}
         <div class="cs-in-result mt-3"></div>`;
     }
     return `<div class="card mt-3"><div class="card-body cs-indexnow">
@@ -1319,6 +1327,29 @@
           <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="${esc(T('CLOSE'))}"></button></div>`;
       }
     }));
+
+    const keyConfirm = box.querySelector('.cs-in-newkey-confirm');
+    box.querySelector('.cs-in-newkey-ask')?.addEventListener('click', () => keyConfirm?.classList.remove('d-none'));
+    box.querySelector('.cs-in-newkey-no')?.addEventListener('click', () => keyConfirm?.classList.add('d-none'));
+    box.querySelector('.cs-in-newkey-yes')?.addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      btn.innerHTML = spinner(T('SE_BUSY'));
+      let notice;
+      try {
+        const json = await post('indexnowkey', {});
+        opts.sitemap.indexnow = json.data.indexnow;
+        notice = { text: json.data.text, type: 'success' };
+      } catch (e) {
+        notice = { text: e.message, type: 'danger' };
+      }
+      renderSitemap();
+      const result = document.querySelector('.cs-in-result');
+      if (result) {
+        result.innerHTML = `<div class="alert alert-${notice.type} alert-dismissible mb-0" role="status">${esc(notice.text)}
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="${esc(T('CLOSE'))}"></button></div>`;
+      }
+    });
 
     box.querySelector('.cs-in-all')?.addEventListener('click', async (ev) => {
       const btn = ev.currentTarget;
