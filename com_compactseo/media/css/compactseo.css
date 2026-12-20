@@ -197,3 +197,11 @@ mark.cs-diff-del { background: #f8d7da; color: #58151c; padding: 0 .15em; border
 mark.cs-diff-ins { background: #c3e6cb; color: #0a3622; padding: 0 .15em; border-radius: .2rem; }
 .cs-diff-other { color: #000; font-style: italic; }
 .cs-rsseo-group-note { font-weight: 400; font-size: .85rem; color: #000; margin-top: .15rem; }
+
+/* Menu filter and "all items of this menu" bar */
+.compactseo .cs-menu-filter .form-select { width: auto; max-width: 16rem; }
+.compactseo .cs-menu-bulk { border: 1px solid #b9c4d0; border-left: 4px solid #2a69b8; border-radius: .35rem; background: #f4f7fb; padding: .6rem .8rem; margin-bottom: 1rem; }
+.compactseo .cs-menu-bulk-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.compactseo .cs-menu-bulk-info { color: #000; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; }
+.compactseo .cs-menu-bulk-actions { margin-left: auto; display: flex; gap: .5rem; flex-wrap: wrap; }
+.compactseo .cs-menu-filter { display: flex; align-items: center; gap: .4rem; }

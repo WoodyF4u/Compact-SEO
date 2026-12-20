@@ -16,7 +16,7 @@
   }
 
   const R = opts.rules;
-  const state = { filter: 'all', search: '', showSystem: localStorage.getItem('compactseo.showSystem') === '1' };
+  const state = { filters: {}, search: '', showSystem: localStorage.getItem('compactseo.showSystem') === '1', menu: localStorage.getItem('compactseo.menu') || '' };
   // (the import source is chosen once the helpers below exist)
 
   /* Pagination per list tab, like Joomla's own lists: the number per page is remembered per tab. */
@@ -307,6 +307,7 @@
       if (json.data.status) opts.sitemap.status = json.data.status;
       renderSitemap();
       evaluateCard(input.closest('.cs-item'));
+      if (input.dataset.type === 'menu') renderMenuBulk();
       cardNotice(input.closest('.cs-item'), `${on ? T('SM_INCLUDED') : T('SM_EXCLUDED')} ${json.data.sitemapUpdated ? T('SM_UPDATED') : T('SM_NOT_UPDATED')}`);
     } catch (e) {
       input.checked = !on;
@@ -503,7 +504,7 @@
           ${lineHtml({ field: 'page_title', label: T('PAGE_TITLE'), value: item.pageTitle, placeholder: item.title, afterControl: aiButton() })}
           ${lineHtml({ field: 'meta_description', label: T('META_DESC'), value: item.metaDesc, textarea: true, afterControl: proposeButton(item) + aiButton() })}
           ${lineHtml({ field: 'alias', label: T('ALIAS'), value: item.alias })}
-          ${lineHtml({ field: 'h1', label: 'H1', value: item.pageHeading, placeholder: item.pageTitle || item.title, extraControl: showSelect })}
+          ${lineHtml({ field: 'h1', label: 'H1', value: item.pageHeading, placeholder: item.pageTitle || item.title, extraControl: showSelect, afterControl: aiButton('AI_H1_TITLE') })}
         </div>
       </div>`;
   }
@@ -525,7 +526,7 @@
           ${lineHtml({ field: 'page_title', label: T('PAGE_TITLE'), value: item.pageTitle, placeholder: item.title, afterControl: aiButton() })}
           ${lineHtml({ field: 'meta_description', label: T('META_DESC'), value: item.metaDesc, textarea: true, afterControl: proposeButton(item) + aiButton() })}
           ${lineHtml({ field: 'alias', label: T('ALIAS'), value: item.alias })}
-          ${lineHtml({ field: 'title', label: T('H1_TITLE'), value: item.title })}
+          ${lineHtml({ field: 'title', label: T('H1_TITLE'), value: item.title, afterControl: aiButton('AI_H1_TITLE') })}
         </div>
       </div>`;
   }
@@ -714,6 +715,8 @@
         const show = line.querySelector('.cs-show').value;
         const h = menuH1(it, show, value);
         input.disabled = h.from !== 'heading';
+        const h1Ai = line.querySelector('.cs-ai');
+        if (h1Ai && !line.dataset.aiStatus) h1Ai.disabled = input.disabled;
         if (h.from !== 'heading') input.placeholder = h.text || '';
         else input.placeholder = it.pageTitle || it.title;
         res = h1Check(h.text, h.extra);
@@ -824,24 +827,46 @@
     box.classList.toggle('cs-notices-top', green && !!head);
   }
 
+  /** The filter buttons show the filter of the tab that is open. */
+  function syncFilterRadio() {
+    const active = document.querySelector('#compactseo joomla-tab-element[active]');
+    const f = active && state.filters[active.id];
+    if (!f) return;
+    const radio = document.querySelector(`#compactseo input[name="cs-filter"][value="${f}"]`);
+    if (radio && !radio.checked) radio.checked = true;
+  }
+
   function applyFilter(tab) {
     const container = document.querySelector(`[data-list="${tab}"]`);
     let open = 0;
     const matching = [];
+    const cards = [];
 
     container.querySelectorAll('.cs-item').forEach((card) => {
+      card.hidden = true;
       // System images (Community Builder and the like) only when the user asks for them.
-      if (tab === 'images' && !state.showSystem && (lists.images[Number(card.dataset.id)] || {}).system) { card.hidden = true; return; }
+      if (tab === 'images' && !state.showSystem && (lists.images[Number(card.dataset.id)] || {}).system) return;
+      // Menu items: only those of the chosen menu (the counter on the tab still counts all).
       const incomplete = card.dataset.level === 'warn' || card.dataset.level === 'error';
+      if (incomplete) open += 1;
+      if (tab === 'menu' && activeMenu() && (findItem('menu', Number(card.dataset.id)) || {}).menu !== activeMenu()) return;
+      cards.push({ card, incomplete });
+    });
+
+    // Each list tab has its own filter. Until the user picks one, it starts on "not complete"
+    // while there is still something to do, otherwise on "show all".
+    if (!state.filters[tab]) state.filters[tab] = open ? 'open' : 'all';
+    const filter = state.filters[tab];
+    syncFilterRadio();
+
+    cards.forEach(({ card, incomplete }) => {
       const text = card.textContent.toLowerCase() + [...card.querySelectorAll('.cs-value')].map((i) => i.value.toLowerCase()).join(' ');
       const matches = !state.search || text.includes(state.search);
       const hasIgnored = card.dataset.fileIgnored === '1' || !!card.querySelector('.cs-line.cs-user-ignored');
-      const visible = matches && (state.filter === 'all'
-        || (state.filter === 'ignored' ? hasIgnored : incomplete)
+      const visible = matches && (filter === 'all'
+        || (filter === 'ignored' ? hasIgnored : incomplete)
         || card.querySelector('.cs-dirty') || notices.has(noticeKey(card)));
-      if (incomplete) open += 1;
       if (visible) matching.push(card);
-      card.hidden = true;
     });
 
     // Only the cards of the current page are shown.
@@ -854,6 +879,7 @@
 
     const counter = document.querySelector(`[data-count="${tab}"]`);
     if (counter) counter.textContent = open ? String(open) : '';
+    if (tab === 'menu') renderMenuBulk();
 
     let empty = container.querySelector('.cs-empty');
     if (!matching.length) {
@@ -862,8 +888,8 @@
         empty.className = 'cs-empty alert alert-success';
         container.append(empty);
       }
-      empty.textContent = state.filter === 'open' && !state.search ? T('ALL_DONE')
-        : state.filter === 'ignored' && !state.search ? T('NONE_IGNORED') : T('NOTHING_FOUND');
+      empty.textContent = filter === 'open' && !state.search ? T('ALL_DONE')
+        : filter === 'ignored' && !state.search ? T('NONE_IGNORED') : T('NOTHING_FOUND');
     } else if (empty) {
       empty.remove();
     }
@@ -1797,15 +1823,117 @@
     const hide = !!active && NO_FILTER_TABS.includes(active.id);
     root.querySelector('.cs-filterbar')?.classList.toggle('d-none', hide);
     root.querySelector('.cs-system-switch')?.classList.toggle('d-none', !active || active.id !== 'images');
+    root.querySelector('.cs-menu-filter')?.classList.toggle('d-none', !active || active.id !== 'menu');
     const tabHelp = root.querySelector('.cs-help-tab');
     if (tabHelp && active && PAGE_TABS.includes(active.id)) tabHelp.href = `${opts.help}overview.html#${active.id}`;
     syncLimit();
+    syncFilterRadio();
   }
 
   /**
    * Layout: tab bar at the top (version label on the same line), filter and search under it.
    * joomla-tab builds its tab bar itself, so the filter bar is moved there once it exists.
    */
+  /** The menus that have items in the list, in list order. */
+  function menuNames() {
+    return [...new Set(lists.menu.map((it) => it.menu).filter(Boolean))];
+  }
+
+  /** The chosen menu, or '' (all menus) when it no longer exists. */
+  function activeMenu() {
+    return state.menu && menuNames().includes(state.menu) ? state.menu : '';
+  }
+
+  /** Drop-down "All menus / <menu>" in the filter bar, only on Menu items and only with two menus or more. */
+  function addMenuFilter() {
+    const bar = document.querySelector('#compactseo .cs-filterbar');
+    bar?.querySelector('.cs-menu-filter')?.remove();
+    const names = menuNames();
+    if (!bar || names.length < 2) return;
+    const current = activeMenu();
+    const wrap = document.createElement('div');
+    wrap.className = 'cs-menu-filter';
+    wrap.innerHTML = `<label for="cs-menu-filter" class="visually-hidden">${esc(T('MENU_FILTER'))}</label>
+      <select id="cs-menu-filter" class="form-select" title="${esc(T('MENU_FILTER'))}">
+        <option value="">${esc(T('MENU_ALL'))}</option>
+        ${names.map((n) => `<option value="${esc(n)}" ${n === current ? 'selected' : ''}>${esc(n)} (${lists.menu.filter((it) => it.menu === n).length})</option>`).join('')}
+      </select> ${helpLink('menu-filter')}`;
+    bar.querySelector('.cs-search')?.insertAdjacentElement('afterend', wrap);
+  }
+
+  /**
+   * With one menu chosen: a bar above the list to switch "In sitemap" off (or on) for all its items at once.
+   * Pages with noindex are left alone: they are never in the sitemap.
+   */
+  function renderMenuBulk() {
+    const list = document.querySelector('[data-list="menu"]');
+    if (!list) return;
+    let bar = list.parentElement.querySelector(':scope > .cs-menu-bulk');
+    const menu = activeMenu();
+    if (!menu) { bar?.remove(); return; }
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.className = 'cs-menu-bulk';
+      list.insertAdjacentElement('beforebegin', bar);
+    }
+    const items = lists.menu.filter((it) => it.menu === menu && !/noindex/.test(it.robots || ''));
+    const inMap = items.filter((it) => !ignored.has(`menu|${it.id}|sitemap`)).length;
+    const key = `${menu}|${items.length}|${inMap}`;
+    if (bar.dataset.busy || bar.dataset.key === key) return;
+    bar.dataset.key = key;
+    const result = bar.querySelector('.cs-menu-bulk-result')?.outerHTML || '';
+    bar.innerHTML = `
+      <div class="cs-menu-bulk-row">
+        <div class="cs-menu-bulk-info">
+          <strong>${esc(T('MENU_BULK_TITLE', menu))}</strong>
+          <span>${esc(T('MENU_BULK_COUNT', items.length, inMap))}</span> ${helpLink('menu-bulk')}
+        </div>
+        <div class="cs-menu-bulk-actions">
+          <button type="button" class="btn btn-sm btn-outline-primary cs-menu-bulk-ask" data-ignore="1" ${inMap ? '' : 'disabled'}>${esc(T('MENU_BULK_OFF'))}</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary cs-menu-bulk-ask" data-ignore="0" ${inMap < items.length ? '' : 'disabled'}>${esc(T('MENU_BULK_ON'))}</button>
+        </div>
+      </div>
+      <div class="cs-menu-bulk-confirm alert alert-warning mt-2 mb-0 d-none">
+        <p class="mb-2"></p>
+        <button type="button" class="btn btn-sm btn-warning cs-menu-bulk-yes">${esc(T('MENU_BULK_YES'))}</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary cs-menu-bulk-no">${esc(T('ROR_NO'))}</button>
+      </div>${result}`;
+  }
+
+  async function menuBulk(bar, ignore) {
+    const menu = activeMenu();
+    const items = lists.menu.filter((it) => it.menu === menu && !/noindex/.test(it.robots || ''))
+      .filter((it) => ignored.has(`menu|${it.id}|sitemap`) !== (ignore === 1));
+    bar.querySelector('.cs-menu-bulk-result')?.remove();
+    if (!items.length) return;
+    bar.dataset.busy = '1';
+    bar.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    const yes = bar.querySelector('.cs-menu-bulk-yes');
+    yes.innerHTML = `<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> ${esc(T('IGNORE_BUSY'))}`;
+    let html;
+    try {
+      const json = await post('ignoremany', { type: 'menu', ids: items.map((it) => it.id).join(','), field: 'sitemap', ignore });
+      ignored = new Set(json.data.ignored || []);
+      if (json.data.urls) opts.sitemap.urls = json.data.urls;
+      if (json.data.status) opts.sitemap.status = json.data.status;
+      renderSitemap();
+      html = `<div class="cs-menu-bulk-result alert alert-success mt-2 mb-0">${esc(T(ignore ? 'MENU_BULK_DONE_OFF' : 'MENU_BULK_DONE_ON', items.length, menu))} ${esc(json.data.sitemapUpdated ? T('SM_UPDATED') : T('SM_NOT_UPDATED'))}</div>`;
+    } catch (e) {
+      html = `<div class="cs-menu-bulk-result alert alert-danger mt-2 mb-0">${esc(e.message)}</div>`;
+    }
+    delete bar.dataset.busy;
+    delete bar.dataset.key;
+    // Redraw the switches of these cards and re-check them (exempt items no longer count as "not complete").
+    document.querySelectorAll('[data-list="menu"] .cs-item').forEach((card) => {
+      const it = findItem('menu', Number(card.dataset.id));
+      const sw = card.querySelector('.cs-sitemap-toggle');
+      if (it && sw && it.menu === menu) sw.checked = !ignored.has(`menu|${it.id}|sitemap`) && !sw.disabled;
+    });
+    bar.innerHTML = '';
+    refreshTab('menu');
+    bar.insertAdjacentHTML('beforeend', html);
+  }
+
   /** Switch "Show system images" in the filter bar, only when there are any. */
   function addSystemSwitch() {
     const n = lists.images.filter((img) => img.system).length;
@@ -1874,6 +2002,14 @@
         applyFilter(active.id);
         return;
       }
+      if (ev.target.id === 'cs-menu-filter') {
+        state.menu = ev.target.value;
+        localStorage.setItem('compactseo.menu', state.menu);
+        document.querySelector('.cs-menu-bulk .cs-menu-bulk-result')?.remove();
+        page.menu = 1;
+        applyFilter('menu');
+        return;
+      }
       if (ev.target.id === 'cs-show-system') {
         state.showSystem = ev.target.checked;
         localStorage.setItem('compactseo.showSystem', state.showSystem ? '1' : '0');
@@ -1882,8 +2018,9 @@
         return;
       }
       if (ev.target.name === 'cs-filter') {
-        state.filter = ev.target.value;
-        PAGE_TABS.forEach((tab) => { page[tab] = 1; applyFilter(tab); });
+        const active = document.querySelector('#compactseo joomla-tab-element[active]');
+        const tab = active && PAGE_TABS.includes(active.id) ? active.id : null;
+        if (tab) { state.filters[tab] = ev.target.value; page[tab] = 1; applyFilter(tab); }
         return;
       }
       if (ev.target.classList.contains('cs-sitemap-toggle')) {
@@ -1909,6 +2046,24 @@
     });
 
     root.addEventListener('click', (ev) => {
+      const bulk = ev.target.closest('.cs-menu-bulk');
+      if (bulk) {
+        const confirmBox = bulk.querySelector('.cs-menu-bulk-confirm');
+        const ask = ev.target.closest('.cs-menu-bulk-ask');
+        if (ask) {
+          const ignore = Number(ask.dataset.ignore);
+          const menu = activeMenu();
+          const n = lists.menu.filter((it) => it.menu === menu && !/noindex/.test(it.robots || ''))
+            .filter((it) => ignored.has(`menu|${it.id}|sitemap`) !== (ignore === 1)).length;
+          bulk.querySelector('.cs-menu-bulk-result')?.remove();
+          confirmBox.dataset.ignore = String(ignore);
+          confirmBox.querySelector('p').textContent = T(ignore ? 'MENU_BULK_ASK_OFF' : 'MENU_BULK_ASK_ON', n, menu);
+          confirmBox.classList.remove('d-none');
+          return;
+        }
+        if (ev.target.closest('.cs-menu-bulk-no')) { confirmBox.classList.add('d-none'); return; }
+        if (ev.target.closest('.cs-menu-bulk-yes')) { menuBulk(bulk, Number(confirmBox.dataset.ignore)); return; }
+      }
       const workBtn = ev.target.closest('.cs-ai, .cs-rename-ai, .cs-propose, .cs-rename-open');
       if (workBtn && workBtn.closest('.cs-item')) dismissSuccess(workBtn.closest('.cs-item'));
 
@@ -2035,6 +2190,7 @@
         else oldIds.filter((id) => !newIds.has(id)).forEach((id) => notices.delete(`${tab}|${id}`));
         renderTab(tab);
         if (tab === 'images') { addSystemSwitch(); syncFilterBar(); }
+        if (tab === 'menu') { addMenuFilter(); syncFilterBar(); }
         typed.forEach((t) => {
           document.querySelectorAll(`[data-list="${tab}"] .cs-item`).forEach((card) => {
             if (cardIdentity(tab, card) !== t.who) return;
@@ -2062,6 +2218,7 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     if (IMPORT && Object.keys(IMPORT.sources).length) useSource(Object.keys(IMPORT.sources)[0]); else opts.rsseo = null;
+    addMenuFilter();
     ['menu', 'articles', 'images'].forEach(renderTab);
     addSystemSwitch();
     addFilterHelp();

@@ -64,7 +64,7 @@ class AiModel extends BaseDatabaseModel
             throw new \RuntimeException(Text::_('COM_COMPACTSEO_AI_NO_KEY'));
         }
 
-        if (!\in_array($field, ['page_title', 'meta_description'], true)) {
+        if (!\in_array($field, ['page_title', 'meta_description', 'title', 'h1'], true)) {
             throw new \RuntimeException(Text::_('COM_COMPACTSEO_ERROR_UNKNOWN_FIELD'));
         }
 
@@ -75,7 +75,12 @@ class AiModel extends BaseDatabaseModel
         }
 
         $rules = SeoHelper::getRules();
-        $task  = $field === 'page_title'
+        $task  = $field === 'title' || $field === 'h1'
+            ? sprintf(
+                'Write the main heading (H1) of this web page, at most %d characters: short, clear and inviting, saying what the page is about in words a visitor would search for. It is the visible heading above the text, not the browser title. No full stop at the end.',
+                $rules['h1Max']
+            )
+            : ($field === 'page_title'
             ? sprintf(
                 'Write a page title (the HTML <title>) of %d to %d characters for this web page. Put the main subject first. Do not add the site name.',
                 $rules['titleMin'],
@@ -85,7 +90,7 @@ class AiModel extends BaseDatabaseModel
                 'Write a meta description of %d to %d characters for this web page: one or two complete, natural sentences that tell a searcher what the page offers and invite them to click.',
                 $rules['descMin'],
                 $rules['descMax']
-            );
+            ));
 
         $system = 'You write SEO texts for a website. ' . $task
             . ' Write in the same language as the page text' . ($language ? ' (language code ' . $language . ')' : '') . '.'

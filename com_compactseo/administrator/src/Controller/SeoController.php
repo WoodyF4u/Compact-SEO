@@ -86,6 +86,44 @@ class SeoController extends BaseController
     }
 
     /**
+     * "In sitemap" on or off for several menu items at once (all items of one menu).
+     * The sitemap is rebuilt once at the end.
+     */
+    public function ignoremany(): void
+    {
+        $this->respond(function () {
+            $input = $this->input->post;
+            $type  = $input->getCmd('type');
+            $field = (string) $input->get('field', '', 'string');
+            $on    = (bool) $input->getInt('ignore', 1);
+            $ids   = array_values(array_unique(array_filter(array_map('intval', explode(',', (string) $input->get('ids', '', 'string'))))));
+
+            if (!$ids || \count($ids) > 5000) {
+                throw new \RuntimeException(Text::_('COM_COMPACTSEO_ERROR_UNKNOWN_FIELD'));
+            }
+
+            /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\IgnoreModel $model */
+            $model = $this->getModel('Ignore', 'Administrator', ['ignore_request' => true]);
+
+            foreach ($ids as $id) {
+                $model->setIgnored($type, $id, $field, $on);
+            }
+
+            $result = ['ignored' => $model->getKeys(), 'count' => \count($ids)];
+
+            if ($field === \CompactSeo\Component\CompactSeo\Administrator\Model\SitemapModel::EXCLUDE_FIELD) {
+                /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\SitemapModel $sitemap */
+                $sitemap = $this->getModel('Sitemap', 'Administrator', ['ignore_request' => true]);
+                $result['sitemapUpdated'] = $sitemap->regenerate();
+                $result['urls']           = $sitemap->getUrls();
+                $result['status']         = $sitemap->getStatus();
+            }
+
+            return $result;
+        }, Text::_('COM_COMPACTSEO_SAVED'));
+    }
+
+    /**
      * Write sitemap.xml and the child sitemaps to the site root.
      */
     public function sitemap(): void

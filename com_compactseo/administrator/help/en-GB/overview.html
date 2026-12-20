@@ -13,7 +13,7 @@
 
 <h2 id="top">At the top</h2>
 <ul>
-<li id="filter"><strong>Show all / Show everything that is not complete / Show ignored:</strong> the second button shows only items with a warning or error. An item you just fixed disappears from this list after saving. The third button shows the items where you switched a check off with <em>Ignore</em>, so you can review them later.</li>
+<li id="filter"><strong>Show all / Show everything that is not complete / Show ignored:</strong> the second button shows only items with a warning or error. An item you just fixed disappears from this list after saving. The third button shows the items where you switched a check off with <em>Ignore</em>, so you can review them later. Each tab starts on <em>Show everything that is not complete</em> while there is still something to do there, otherwise on <em>Show all</em>. Another choice applies to that tab only.</li>
 <li><strong>Search:</strong> filters on title, alias, path or text in the fields.</li>
 <li><strong>Red numbers on the tabs:</strong> the number of items that are not complete.</li>
 <li><strong>Compact SEO v…:</strong> the installed version.</li>
@@ -30,11 +30,13 @@
 <li><strong>Save button:</strong> becomes active as soon as you change something (the line turns yellow). Click it or press Enter. Saving goes through Joomla itself: permissions, check-out and version history keep working. An error from Joomla stays in red next to the line.</li>
 <li id="ignore"><strong>Ignore:</strong> a warning or error has an <em>Ignore</em> button. Use it when you deliberately deviate from the rule, for example no H1 on the home page. The check then no longer counts as "not complete" and the icon becomes a crossed-out eye. <em>Stop ignoring</em> turns the check back on. An H1 is not a hard Google requirement, but it does help visitors and search engines.</li>
 <li><strong>View article / View page:</strong> opens the page on the website in a new tab. <strong>Edit</strong> opens the normal edit screen.</li>
-<li id="ai"><strong>AI suggestion:</strong> when a Gemini key is set in the Options, this button fills in a page title or meta description written by Google Gemini from the page, within the configured length. Nothing is saved: read the suggestion, improve it where needed and then click Save. The <em>Proposal</em> button (without AI) simply takes the first sentences of the article.</li>
+<li id="ai"><strong>AI suggestion:</strong> when a Gemini key is set in the Options, this button fills in a page title, meta description or H1 written by Google Gemini from the page, within the configured length. Nothing is saved: read the suggestion, improve it where needed and then click Save. The <em>Proposal</em> button (without AI) simply takes the first sentences of the article.</li>
 </ul>
 
 <h2 id="menu">Menu items</h2>
 <ul>
+<li id="menu-filter"><strong>Filter by menu:</strong> when the site has more than one menu (for example a main menu and a user menu), a drop-down list appears to the right of the search field. Choose a menu to see only its items. The choice is kept until you choose <em>All menus</em>. It works together with the filter buttons and the search field.</li>
+<li id="menu-bulk"><strong>All out of sitemap / All in sitemap:</strong> with a menu chosen, a bar with these two buttons appears above the list. They switch <em>In sitemap</em> off or on at once for all items of that menu, including those on other pages of the list. After you confirm, the sitemap is updated straight away. Useful for menus with pages that are not for the public, such as a user menu: those items then no longer count towards “not complete”, so you do not need to fill in SEO details there. Items set to noindex are skipped; they are never in the sitemap.</li>
 <li><strong>Page title:</strong> the browser page title from the Page Display tab. Empty = Joomla uses the menu title.</li>
 <li><strong>Meta description:</strong> from the Metadata tab. For menu items that point to a single article, the <em>Proposal</em> button fills in the first sentences of that article (no AI; always check it yourself).</li>
 <li id="alias"><strong>Alias:</strong> the part of the URL. Short, lowercase, hyphens, no years or stop words. Longer than the recommended maximum gives an orange warning: shorter is better, but not required. After a change: create a 301 redirect from the old URL in Redirects. <em>Stop words</em> (small words such as the, a, and, of) are only a tip: they make an alias longer without adding anything, but Google handles them fine. The status stays green; leaving them out is optional. The list is set in Options.</li>
