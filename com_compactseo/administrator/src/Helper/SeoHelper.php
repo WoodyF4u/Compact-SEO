@@ -34,11 +34,17 @@ abstract class SeoHelper
         'alias_max'       => 40,
         'h1_max'          => 70,
         'alt_max'         => 125,
-        'image_max_kb'    => 200,
-        'image_max_width' => 2000,
+        'image_kb_small'  => 100,
+        'image_kb_medium' => 200,
+        'image_kb_large'  => 500,
+        'image_max_width' => 2560,
     ];
 
-    public const RECOMMENDED_CHECKED = '2026-12-15';
+    public const RECOMMENDED_CHECKED = '2026-12-21';
+
+    /** Size classes of images by their longest side (px): up to SMALL, up to MEDIUM, larger. */
+    public const IMAGE_SMALL_PX  = 800;
+    public const IMAGE_MEDIUM_PX = 1600;
 
     /**
      * Options whose value differs from the recommended value.
@@ -79,8 +85,12 @@ abstract class SeoHelper
             'aliasMax'      => (int) $params->get('alias_max', 40),
             'h1Max'         => (int) $params->get('h1_max', 70),
             'altMax'        => (int) $params->get('alt_max', 125),
-            'imageMaxKb'    => (int) $params->get('image_max_kb', 200),
-            'imageMaxWidth' => (int) $params->get('image_max_width', 2000),
+            'imageKbSmall'  => (int) $params->get('image_kb_small', 100),
+            'imageKbMedium' => (int) $params->get('image_kb_medium', 200),
+            'imageKbLarge'  => (int) $params->get('image_kb_large', 500),
+            'imageSmallPx'  => self::IMAGE_SMALL_PX,
+            'imageMediumPx' => self::IMAGE_MEDIUM_PX,
+            'imageMaxWidth' => (int) $params->get('image_max_width', 2560),
             'formatTipKb'   => (int) $params->get('format_tip_kb', 500),
             'stopwords'     => array_values(array_unique($stopwords)),
         ];

@@ -229,8 +229,12 @@
       issues.push(issue('warn', T('IMG_NAME_CHARS')));
     }
 
-    if (img.size != null && img.size > R.imageMaxKb * 1024) {
-      issues.push(issue('error', T('IMG_TOO_HEAVY', kb(img.size), R.imageMaxKb)));
+    // The weight limit depends on the size of the image: a page-wide photo may be heavier than an icon.
+    const side = Math.max(img.width || 0, img.height || 0);
+    const cls = !side ? 'medium' : side <= R.imageSmallPx ? 'small' : side <= R.imageMediumPx ? 'medium' : 'large';
+    const maxKb = { small: R.imageKbSmall, medium: R.imageKbMedium, large: R.imageKbLarge }[cls];
+    if (img.size != null && maxKb > 0 && img.size > maxKb * 1024) {
+      issues.push(issue('error', side ? T('IMG_TOO_HEAVY_SIZE', kb(img.size), maxKb, side) : T('IMG_TOO_HEAVY', kb(img.size), maxKb)));
     }
     if (img.width && img.width > R.imageMaxWidth) {
       issues.push(issue('warn', T('IMG_TOO_WIDE', img.width, R.imageMaxWidth)));

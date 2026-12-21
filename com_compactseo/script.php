@@ -86,6 +86,21 @@ return new class () implements InstallerScriptInterface {
             $params['gemini_model_v2'] = 1;
         }
 
+        // 0.1.11: one weight limit became three (by image size) and the width limit went from 2000 to 2560 px
+        // for page-wide photos. A changed old limit moves to the middle class; the old default width moves up.
+        if (empty($params['image_limits_v2'])) {
+            if (isset($params['image_max_kb']) && (int) $params['image_max_kb'] > 0 && (int) $params['image_max_kb'] !== 200) {
+                $params['image_kb_medium'] = (int) $params['image_max_kb'];
+            }
+
+            if (!isset($params['image_max_width']) || (int) $params['image_max_width'] === 2000) {
+                $params['image_max_width'] = 2560;
+            }
+
+            unset($params['image_max_kb']);
+            $params['image_limits_v2'] = 1;
+        }
+
         // Keep what the user set, add what is missing; the help URL is always ours.
         $params            = array_merge($defaults, $params);
         $params['helpURL'] = $defaults['helpURL'] ?? '';

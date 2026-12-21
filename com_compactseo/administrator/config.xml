@@ -19,8 +19,11 @@
 	<fieldset name="rules_image" label="COM_COMPACTSEO_CONFIG_RULES_IMAGE">
 		<field name="note_image" type="note" class="alert alert-info w-100" label="COM_COMPACTSEO_CONFIG_SOURCES" description="COM_COMPACTSEO_CONFIG_SOURCES_IMAGE" />
 		<field name="alt_max" type="recommended" default="125" min="20" filter="integer" label="COM_COMPACTSEO_CONFIG_ALT_MAX" />
-		<field name="image_max_kb" type="recommended" default="200" min="10" filter="integer" label="COM_COMPACTSEO_CONFIG_IMAGE_MAX_KB" />
-		<field name="image_max_width" type="recommended" default="2000" min="100" filter="integer" label="COM_COMPACTSEO_CONFIG_IMAGE_MAX_WIDTH" />
+		<field name="note_image_kb" type="note" label="COM_COMPACTSEO_CONFIG_IMAGE_KB_NOTE" description="COM_COMPACTSEO_CONFIG_IMAGE_KB_NOTE_DESC" />
+		<field name="image_kb_small" type="recommended" default="100" min="10" filter="integer" label="COM_COMPACTSEO_CONFIG_IMAGE_KB_SMALL" />
+		<field name="image_kb_medium" type="recommended" default="200" min="10" filter="integer" label="COM_COMPACTSEO_CONFIG_IMAGE_KB_MEDIUM" />
+		<field name="image_kb_large" type="recommended" default="500" min="10" filter="integer" label="COM_COMPACTSEO_CONFIG_IMAGE_KB_LARGE" />
+		<field name="image_max_width" type="recommended" default="2560" min="100" filter="integer" label="COM_COMPACTSEO_CONFIG_IMAGE_MAX_WIDTH" description="COM_COMPACTSEO_CONFIG_IMAGE_MAX_WIDTH_DESC" />
 		<field name="format_tip_kb" type="number" default="500" min="0" filter="integer" label="COM_COMPACTSEO_CONFIG_FORMAT_TIP_KB" description="COM_COMPACTSEO_CONFIG_FORMAT_TIP_KB_DESC" />
 		<field name="rename_redirect" type="radio" layout="joomla.form.field.radio.switcher" default="1" filter="integer" label="COM_COMPACTSEO_CONFIG_RENAME_REDIRECT" description="COM_COMPACTSEO_CONFIG_RENAME_REDIRECT_DESC">
 			<option value="0">JNO</option>

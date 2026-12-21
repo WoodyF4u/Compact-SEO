@@ -6,7 +6,7 @@
 	<creationDate>2026-12-15</creationDate>
 	<copyright>(C) 2026 Wouter (Woody F4u)</copyright>
 	<license>GNU General Public License version 2 or later</license>
-	<version>0.1.10</version>
+	<version>0.1.11</version>
 	<description>Compact SEO: overzicht en bewerken van paginatitel, meta-omschrijving, alias en H1, controle van afbeeldingen en een automatisch bijgewerkte XML-sitemap.</description>
 	<scriptfile>pkg_script.php</scriptfile>
 	<blockChildUninstall>true</blockChildUninstall>
