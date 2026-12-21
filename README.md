@@ -48,6 +48,7 @@ The script needs `bash` and `zip`.
 com_compactseo/           component (administrator, site, media, help pages, language files)
 plg_system_compactseo/    rebuilds the sitemap after saving, reports changes to IndexNow, tidies image redirects
 plg_task_compactseo/      scheduled task "Compact SEO: update sitemap"
+plg_quickicon_compactseo/ "SEO up to date / not up to date" in the dashboard's Notifications
 pkg_compactseo.xml        package manifest
 pkg_script.php            package installation script
 build.sh                  builds the installation package

@@ -385,8 +385,65 @@
   /** "AI-voorstel" button: only when a Gemini key is set in the Options. */
   function aiButton(titleKey = 'AI_TITLE') {
     if (!opts.ai) return '';
-    return `<button type="button" class="btn btn-sm btn-outline-secondary cs-propose cs-ai" title="${esc(T(titleKey))}"><span class="icon-lightbulb" aria-hidden="true"></span> ${esc(T('AI'))}</button>`
-      + resetButton('cs-propose cs-ai-reset', 'btn-sm');
+    return `<button type="button" class="btn btn-sm btn-outline-secondary cs-propose cs-ai" title="${esc(T(titleKey))}"><span class="icon-lightbulb" aria-hidden="true"></span> ${esc(T('AI'))}</button>`;
+  }
+
+  /** The buttons after a field: "Proposal" (no AI), "AI suggestion" and the reset arrow, as far as they apply. */
+  function tools(proposal, aiKey) {
+    const ai = aiKey ? aiButton(aiKey) : '';
+    const html = proposal + ai;
+    return html ? html + resetButton('cs-propose cs-ai-reset', 'btn-sm') : '';
+  }
+
+  /** "Proposal" button of one kind: desc (first sentences), title, h1, alias. */
+  function proposalButton(kind) {
+    return `<button type="button" class="btn btn-sm btn-outline-secondary cs-propose cs-proposal" data-propose="${kind}" title="${esc(T(`PROPOSE_${kind.toUpperCase()}_TITLE`))}">${esc(T('PROPOSE'))}</button>`;
+  }
+
+  /** Cut a text at a word boundary so it is at most max characters. */
+  function cutWords(text, max) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (len(clean) <= max) return clean;
+    let out = '';
+    for (const w of clean.split(' ')) {
+      const next = out ? `${out} ${w}` : w;
+      if (len(next) > max) break;
+      out = next;
+    }
+    return (out || [...clean].slice(0, max).join('')).replace(/[\s,;:–-]+$/, '');
+  }
+
+  /** Text for a "Proposal" button, or '' when there is nothing sensible to propose. */
+  function proposalText(kind, card, line, item) {
+    const field = (name) => card.querySelector(`.cs-line[data-field="${name}"] .cs-value`)?.value.trim() || '';
+    if (kind === 'desc') return propose(item.excerpt);
+    if (kind === 'title') {
+      const base = cutWords(item.title, R.titleMax);
+      const site = String(opts.siteName || '').trim();
+      // Joomla adds the site name itself when "Site Name in Page Titles" is on: do not add it twice.
+      if (site && !Number(opts.siteNameTitle) && base.toLowerCase() !== site.toLowerCase()) {
+        const full = `${base} | ${site}`;
+        if (len(full) <= R.titleMax) return full;
+      }
+      return base;
+    }
+    if (kind === 'h1') {
+      const source = card.dataset.tab === 'menu' ? (field('page_title') || item.title) : (field('page_title') || item.title);
+      // A page title with the site name in it is not a heading: drop "| Site".
+      return cutWords(source.replace(/\s+[|–-]\s+[^|–-]+$/, '') || source, R.h1Max);
+    }
+    if (kind === 'alias') {
+      const words = slug(field('title') || item.title).split('-')
+        .filter((w) => w && !R.stopwords.includes(w) && !/^(19|20)\d{2}$/.test(w));
+      let out = '';
+      for (const w of words) {
+        const next = out ? `${out}-${w}` : w;
+        if (len(next) > R.aliasMax) break;
+        out = next;
+      }
+      return out || slug(item.title).slice(0, R.aliasMax).replace(/-+$/, '');
+    }
+    return '';
   }
 
   /** Round arrow: puts back the text from before the AI suggestion. Disabled until there is one. */
@@ -454,6 +511,7 @@
   async function runAi(fields, status) {
     const models = Array.isArray(opts.ai) ? opts.ai : [];
     let lastMessage = '';
+    let allBusy = true;
     status(T('AI_ASKING', modelName(models[0])));
 
     for (let m = 0; m < models.length; m += 1) {
@@ -470,11 +528,15 @@
         if (data.status === 'ok') return { ...data, fallback: m > 0 };
 
         lastMessage = data.message || '';
+        if (data.status !== 'busy') allBusy = false;
         // Out of free quota or unknown model: another attempt with this model will not help.
         if (data.status !== 'busy') break;
       }
     }
-    throw new Error(lastMessage || T('SERVER_ERROR'));
+    // Every model busy or not answering: a plain explanation instead of the technical error.
+    const error = new Error(allBusy && models.length ? T('AI_FREE_BUSY') : (lastMessage || T('SERVER_ERROR')));
+    error.busy = allBusy && models.length > 0;
+    throw error;
   }
 
   const spinner = (text) => `<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> ${esc(text)}`;
@@ -499,7 +561,7 @@
 
     btn.disabled = true;
     btn.innerHTML = spinner(T('AI_BUSY'));
-    delete line.dataset.serverError;
+    delete line.dataset.serverError; delete line.dataset.serverLevel;
 
     try {
       const data = await runAi(fields, status);
@@ -515,7 +577,10 @@
     } catch (e) {
       // Keep the error next to the line, like save errors, until the next edit.
       delete line.dataset.aiStatus;
-      line.dataset.serverError = e.message;
+      // Gemini busy: an orange note with advice (and the non-AI "Proposal" button where there is one), not a red error.
+      const propose = line.querySelector('.cs-propose:not(.cs-ai):not(.cs-ai-reset)');
+      line.dataset.serverError = e.busy && propose ? `${e.message} ${T('AI_FREE_BUSY_PROPOSE')}` : e.message;
+      if (e.busy) line.dataset.serverLevel = 'warn'; else delete line.dataset.serverLevel;
       evaluateCard(card);
     } finally {
       delete line.dataset.aiStatus;
@@ -545,7 +610,7 @@
       msg.className = 'cs-rename-ai-msg small mt-1 text-muted';
       msg.textContent = `${T('AI_NAME_FILLED')}${data.fallback ? ` ${T('AI_FALLBACK', modelName(data.model))}` : ''}`;
     } catch (e) {
-      msg.className = 'cs-rename-ai-msg small mt-1 text-danger';
+      msg.className = `cs-rename-ai-msg small mt-1 ${e.busy ? 'cs-issue cs-warn' : 'text-danger'}`;
       msg.textContent = e.message;
     } finally {
       btn.disabled = false;
@@ -555,7 +620,7 @@
 
   function proposeButton(item) {
     if (!item.excerpt) return '';
-    return `<button type="button" class="btn btn-sm btn-outline-secondary cs-propose" title="${esc(T('PROPOSE_TITLE'))}">${esc(T('PROPOSE'))}</button>`;
+    return proposalButton('desc');
   }
 
   /**
@@ -613,10 +678,10 @@
           ${actions(item, T('VIEW_PAGE'), 'menu')}
         </div>
         <div class="card-body">
-          ${lineHtml({ field: 'page_title', label: T('PAGE_TITLE'), value: item.pageTitle, placeholder: item.title, afterControl: aiButton() })}
-          ${lineHtml({ field: 'meta_description', label: T('META_DESC'), value: item.metaDesc, textarea: true, afterControl: proposeButton(item) + aiButton() })}
-          ${lineHtml({ field: 'alias', label: T('ALIAS'), value: item.alias })}
-          ${lineHtml({ field: 'h1', label: 'H1', value: item.pageHeading, placeholder: item.pageTitle || item.title, extraControl: showSelect, afterControl: aiButton('AI_H1_TITLE') })}
+          ${lineHtml({ field: 'page_title', label: T('PAGE_TITLE'), value: item.pageTitle, placeholder: item.title, afterControl: tools(proposalButton('title'), 'AI_TITLE') })}
+          ${lineHtml({ field: 'meta_description', label: T('META_DESC'), value: item.metaDesc, textarea: true, afterControl: tools(proposeButton(item), 'AI_TITLE') })}
+          ${lineHtml({ field: 'alias', label: T('ALIAS'), value: item.alias, afterControl: item.home ? '' : tools(proposalButton('alias'), '') })}
+          ${lineHtml({ field: 'h1', label: 'H1', value: item.pageHeading, placeholder: item.pageTitle || item.title, extraControl: showSelect, afterControl: tools(proposalButton('h1'), 'AI_H1_TITLE') })}
         </div>
       </div>`;
   }
@@ -635,10 +700,10 @@
           ${actions(item, T('VIEW_ARTICLE'), 'articles')}
         </div>
         <div class="card-body">
-          ${lineHtml({ field: 'page_title', label: T('PAGE_TITLE'), value: item.pageTitle, placeholder: item.title, afterControl: aiButton() })}
-          ${lineHtml({ field: 'meta_description', label: T('META_DESC'), value: item.metaDesc, textarea: true, afterControl: proposeButton(item) + aiButton() })}
-          ${lineHtml({ field: 'alias', label: T('ALIAS'), value: item.alias })}
-          ${lineHtml({ field: 'title', label: h1FromText(item) ? T('TITLE_HIDDEN_LABEL') : T('H1_TITLE'), value: item.title, afterControl: h1FromText(item) ? '' : aiButton('AI_H1_TITLE') })}
+          ${lineHtml({ field: 'page_title', label: T('PAGE_TITLE'), value: item.pageTitle, placeholder: item.title, afterControl: tools(proposalButton('title'), 'AI_TITLE') })}
+          ${lineHtml({ field: 'meta_description', label: T('META_DESC'), value: item.metaDesc, textarea: true, afterControl: tools(proposeButton(item), 'AI_TITLE') })}
+          ${lineHtml({ field: 'alias', label: T('ALIAS'), value: item.alias, afterControl: tools(proposalButton('alias'), '') })}
+          ${lineHtml({ field: 'title', label: h1FromText(item) ? T('TITLE_HIDDEN_LABEL') : T('H1_TITLE'), value: item.title, afterControl: h1FromText(item) ? '' : tools(proposalButton('h1'), 'AI_H1_TITLE') })}
         </div>
       </div>`;
   }
@@ -743,7 +808,7 @@
       // One use: its article line sits in the header, under the path. More uses: one line above each alt field.
       const context = img.usages.length === 1 ? '' : usageLine(u, where);
       return context + lineHtml({ field: 'alt', label: T('ALT_TEXT'), value: u.alt, key: String(k), extraControl: decorative,
-        afterControl: (img.local && img.exists) || !img.local ? aiButton(img.local ? 'AI_ALT_TITLE' : 'AI_ALT_TITLE_EXTERNAL') : '' });
+        afterControl: (img.local && img.exists) || !img.local ? tools('', img.local ? 'AI_ALT_TITLE' : 'AI_ALT_TITLE_EXTERNAL') : '' });
     }).join('');
 
     return `
@@ -829,6 +894,8 @@
         input.disabled = h.from !== 'heading';
         const h1Ai = line.querySelector('.cs-ai');
         if (h1Ai && !line.dataset.aiStatus) h1Ai.disabled = input.disabled;
+        const h1Prop = line.querySelector('.cs-proposal');
+        if (h1Prop) h1Prop.disabled = input.disabled;
         if (h.from !== 'heading') input.placeholder = h.text || '';
         else input.placeholder = it.pageTitle || it.title;
         res = h1Check(h.text, h.extra);
@@ -836,7 +903,7 @@
       }
     }
 
-    if (line.dataset.serverError) res.issues.unshift(issue('error', line.dataset.serverError));
+    if (line.dataset.serverError) res.issues.unshift(issue(line.dataset.serverLevel || 'error', line.dataset.serverError));
     if (line.dataset.notice) res.issues.push(issue('info', line.dataset.notice));
     if (line.dataset.aiStatus) res.issues.unshift(issue('busy', line.dataset.aiStatus));
 
@@ -948,6 +1015,26 @@
     if (radio && !radio.checked) radio.checked = true;
   }
 
+  /**
+   * The number of items that are not complete per tab, stored on the server (debounced) for the
+   * "SEO up to date" notification on the Joomla dashboard. Only from the administrator.
+   */
+  const openCounts = {};
+  let statsTimer = null;
+  let statsSent = '';
+
+  function queueStats() {
+    if (!opts.statsOn || opts.statsOnly) return;
+    clearTimeout(statsTimer);
+    statsTimer = setTimeout(() => {
+      if (!['menu', 'articles', 'images'].every((t) => t in openCounts)) return;
+      const key = JSON.stringify(openCounts);
+      if (key === statsSent) return;
+      statsSent = key;
+      post('stats', { menu: openCounts.menu, articles: openCounts.articles, images: openCounts.images }).catch(() => { statsSent = ''; });
+    }, 1500);
+  }
+
   function applyFilter(tab) {
     const container = document.querySelector(`[data-list="${tab}"]`);
     let open = 0;
@@ -991,6 +1078,8 @@
 
     const counter = document.querySelector(`[data-count="${tab}"]`);
     if (counter) counter.textContent = open ? String(open) : '';
+    openCounts[tab] = open;
+    queueStats();
     if (tab === 'menu') { updateMenuCounts(filter); renderMenuBulk(); }
 
     let empty = container.querySelector('.cs-empty');
@@ -1209,7 +1298,7 @@
     try {
       const json = await post('save', fields);
       applySaved(tab, card, line, fields);
-      delete line.dataset.serverError;
+      delete line.dataset.serverError; delete line.dataset.serverLevel;
       if (field === 'alias') line.dataset.notice = T('ALIAS_REDIRECT_TIP');
       line.classList.remove('cs-dirty');
       forgetBeforeAi(line);
@@ -2125,7 +2214,7 @@
       const line = ev.target.closest('.cs-line');
       if (!line) return;
       line.classList.add('cs-dirty');
-      delete line.dataset.serverError;
+      delete line.dataset.serverError; delete line.dataset.serverLevel;
       delete line.dataset.notice;
       line.querySelector('.cs-save').disabled = false;
       evaluateCard(line.closest('.cs-item'));
@@ -2260,9 +2349,12 @@
         const line = proposeBtn.closest('.cs-line');
         const card = line.closest('.cs-item');
         const item = findItem(card.dataset.tab, Number(card.dataset.id));
-        const text = propose(item.excerpt);
-        if (!text) { line.dataset.notice = T('PROPOSE_NONE'); evaluateCard(card); return; }
         const input = line.querySelector('.cs-value');
+        const text = proposalText(proposeBtn.dataset.propose || 'desc', card, line, item);
+        if (!text) { line.dataset.notice = T('PROPOSE_NONE'); evaluateCard(card); return; }
+        if (text === input.value.trim()) { line.dataset.notice = T('PROPOSE_SAME'); evaluateCard(card); return; }
+        rememberBeforeAi(line, input, line.classList.contains('cs-dirty'));
+        line.querySelector('.cs-ai-reset')?.removeAttribute('disabled');
         input.value = text;
         input.focus();
         input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -2360,7 +2452,22 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reloadLists(); });
   window.addEventListener('pageshow', (ev) => { if (ev.persisted) { lastRefresh = 0; reloadLists(); } });
 
+  /**
+   * Loaded invisibly by the dashboard notification: run the checks, store the counts and tell the
+   * dashboard (same site only), without the rest of the screen.
+   */
+  async function statsOnly() {
+    ['menu', 'articles', 'images'].forEach(renderTab);
+    const counts = { menu: openCounts.menu || 0, articles: openCounts.articles || 0, images: openCounts.images || 0 };
+    let ok = true;
+    try { await post('stats', counts); } catch (e) { ok = false; }
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'compactseo-stats', ok, ...counts }, window.location.origin);
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
+    if (opts.statsOnly) { statsOnly(); return; }
     if (IMPORT && Object.keys(IMPORT.sources).length) useSource(Object.keys(IMPORT.sources)[0]); else opts.rsseo = null;
     addMenuFilter();
     ['menu', 'articles', 'images'].forEach(renderTab);

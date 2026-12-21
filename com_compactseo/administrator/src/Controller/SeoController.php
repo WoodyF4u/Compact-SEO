@@ -86,6 +86,24 @@ class SeoController extends BaseController
     }
 
     /**
+     * Store how many items are not complete, for the notification on the dashboard.
+     */
+    public function stats(): void
+    {
+        $this->respond(function () {
+            $stats = ['time' => time()];
+
+            foreach (['menu', 'articles', 'images'] as $tab) {
+                $stats[$tab] = max(0, $this->input->post->getInt($tab, 0));
+            }
+
+            \CompactSeo\Component\CompactSeo\Administrator\Helper\SeoHelper::storeParams(['seo_stats' => json_encode($stats)]);
+
+            return $stats;
+        }, '');
+    }
+
+    /**
      * "In sitemap" on or off for several menu items at once (all items of one menu).
      * The sitemap is rebuilt once at the end.
      */

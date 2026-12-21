@@ -17,6 +17,9 @@ use Joomla\Database\DatabaseInterface;
  * Enables both plugins on a fresh install.
  */
 return new class () implements InstallerScriptInterface {
+    /** Was the dashboard notification plugin already installed before this install/update? */
+    private bool $hadQuickicon = true;
+
     public function install(InstallerAdapter $adapter): bool
     {
         return true;
@@ -40,6 +43,17 @@ return new class () implements InstallerScriptInterface {
             return false;
         }
 
+        if ($type !== 'uninstall') {
+            $db    = Factory::getContainer()->get(DatabaseInterface::class);
+            $query = $db->getQuery(true)
+                ->select('COUNT(*)')
+                ->from($db->quoteName('#__extensions'))
+                ->where($db->quoteName('type') . ' = ' . $db->quote('plugin'))
+                ->where($db->quoteName('folder') . ' = ' . $db->quote('quickicon'))
+                ->where($db->quoteName('element') . ' = ' . $db->quote('compactseo'));
+            $this->hadQuickicon = (int) $db->setQuery($query)->loadResult() > 0;
+        }
+
         return true;
     }
 
@@ -59,6 +73,17 @@ return new class () implements InstallerScriptInterface {
 
         // Only on the first install, so a plugin the user switched off stays off after an update.
         if ($type === 'install') {
+            $db->setQuery($query)->execute();
+        }
+
+        // The dashboard notification (0.1.12) is new: switch it on the first time it arrives, also with an update.
+        if (!$this->hadQuickicon) {
+            $query = $db->getQuery(true)
+                ->update($db->quoteName('#__extensions'))
+                ->set($db->quoteName('enabled') . ' = 1')
+                ->where($db->quoteName('type') . ' = ' . $db->quote('plugin'))
+                ->where($db->quoteName('folder') . ' = ' . $db->quote('quickicon'))
+                ->where($db->quoteName('element') . ' = ' . $db->quote('compactseo'));
             $db->setQuery($query)->execute();
         }
 

@@ -77,6 +77,7 @@
 		<field name="se_google_done" type="hidden" filter="raw" />
 		<field name="se_bing_done" type="hidden" filter="raw" />
 		<field name="se_scan" type="hidden" filter="raw" />
+		<field name="seo_stats" type="hidden" filter="raw" />
 	</fieldset>
 	<fieldset name="ai" label="COM_COMPACTSEO_CONFIG_AI">
 		<field name="note_ai" type="note" class="alert alert-info w-100" label="COM_COMPACTSEO_CONFIG_AI_NOTE" description="COM_COMPACTSEO_CONFIG_AI_NOTE_DESC" />

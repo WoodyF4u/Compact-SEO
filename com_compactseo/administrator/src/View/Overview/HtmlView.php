@@ -58,6 +58,9 @@ class HtmlView extends BaseHtmlView
         $sitemap = $app->bootComponent('com_compactseo')->getMVCFactory()
             ->createModel('Sitemap', 'Administrator', ['ignore_request' => true]);
 
+        // Loaded invisibly by the dashboard notification: only the lists and the checks, nothing else.
+        $statsOnly = !$this->adminBase && $app->getInput()->getInt('statsonly', 0) === 1;
+
         $this->version  = SeoHelper::getVersion();
         $this->canAdmin   = $user->authorise('core.admin', 'com_compactseo');
         $this->otherSeo   = SeoHelper::otherSeoExtensions();
@@ -65,13 +68,13 @@ class HtmlView extends BaseHtmlView
         $this->deviations = SeoHelper::getDeviations();
 
         try {
-            $urls = $sitemap->getUrls();
+            $urls = $statsOnly ? ['pages' => [], 'articles' => []] : $sitemap->getUrls();
         } catch (\Throwable $e) {
             $urls = ['pages' => [], 'articles' => [], 'error' => $e->getMessage()];
         }
 
         // Background tidy-up: image redirects to files that no longer exist leave .htaccess.
-        if ($this->canAdmin) {
+        if ($this->canAdmin && !$statsOnly) {
             try {
                 $app->bootComponent('com_compactseo')->getMVCFactory()
                     ->createModel('Rename', 'Administrator', ['ignore_request' => true])->cleanRedirects();
@@ -100,7 +103,7 @@ class HtmlView extends BaseHtmlView
         $rsseo = null;
 
         try {
-            $this->hasRsseo = $rsseoModel->isAvailable();
+            $this->hasRsseo = !$statsOnly && $rsseoModel->isAvailable();
 
             // One import tab; each source that is (or was) installed can be chosen there.
             if ($this->hasRsseo) {
@@ -132,10 +135,10 @@ class HtmlView extends BaseHtmlView
             'images'   => $model->getImages(),
             'ignored'  => $app->bootComponent('com_compactseo')->getMVCFactory()
                 ->createModel('Ignore', 'Administrator', ['ignore_request' => true])->getKeys(),
-            'sitemap'  => ['urls' => $urls, 'status' => $sitemap->getStatus(), 'canAdmin' => $this->canAdmin,
-                'indexnow' => $app->bootComponent('com_compactseo')->getMVCFactory()
+            'sitemap'  => ['urls' => $urls, 'status' => $statsOnly ? [] : $sitemap->getStatus(), 'canAdmin' => $this->canAdmin,
+                'indexnow' => $statsOnly ? [] : $app->bootComponent('com_compactseo')->getMVCFactory()
                     ->createModel('IndexNow', 'Administrator', ['ignore_request' => true])->getStatus(),
-                'engines' => $app->bootComponent('com_compactseo')->getMVCFactory()
+                'engines' => $statsOnly ? [] : $app->bootComponent('com_compactseo')->getMVCFactory()
                     ->createModel('SearchEngine', 'Administrator', ['ignore_request' => true])->getStatus(),
                 'optionsUrl' => $this->canOptions ? Route::_('index.php?option=com_config&view=component&component=com_compactseo', false) : '',
                 'articlesOn' => (bool) \Joomla\CMS\Component\ComponentHelper::getParams('com_compactseo')->get('sitemap_articles', 1)],
@@ -144,6 +147,11 @@ class HtmlView extends BaseHtmlView
             'url'      => $this->ajaxUrl ?: Route::_('index.php?option=com_compactseo&format=json', false),
             'adminBase' => $this->adminBase,
             'help'     => $this->helpBase(),
+            // For the "Proposal" of a page title: Joomla may already add the site name itself.
+            'statsOn'       => !$this->adminBase,
+            'statsOnly'     => $statsOnly,
+            'siteName'      => (string) \Joomla\CMS\Factory::getApplication()->get('sitename', ''),
+            'siteNameTitle' => (int) \Joomla\CMS\Factory::getApplication()->get('sitename_pagetitles', 0),
             // The "not yet added to Google/Bing" notice: only in the back end, for those who can act on it.
             'enginesNotice' => !$this->adminBase && $this->canAdmin,
             'token'    => Session::getFormToken(),

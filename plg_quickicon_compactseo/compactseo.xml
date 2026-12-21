@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="plugin" group="quickicon" method="upgrade">
+	<name>plg_quickicon_compactseo</name>
+	<author>Wouter (Woody F4u)</author>
+	<creationDate>2026-12-21</creationDate>
+	<copyright>(C) 2026 Wouter (Woody F4u)</copyright>
+	<license>GNU General Public License version 2 or later</license>
+	<version>0.1.12</version>
+	<description>PLG_QUICKICON_COMPACTSEO_XML_DESCRIPTION</description>
+	<namespace path="src">CompactSeo\Plugin\Quickicon\CompactSeo</namespace>
+	<files>
+		<folder plugin="compactseo">services</folder>
+		<folder>src</folder>
+		<folder>language</folder>
+	</files>
+	<config>
+		<fields name="params">
+			<fieldset name="basic">
+				<field name="context" type="text" default="update_quickicon" label="PLG_QUICKICON_COMPACTSEO_CONTEXT" description="PLG_QUICKICON_COMPACTSEO_CONTEXT_DESC" />
+			</fieldset>
+		</fields>
+	</config>
+</extension>
