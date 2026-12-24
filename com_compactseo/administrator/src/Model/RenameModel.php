@@ -38,10 +38,12 @@ class RenameModel extends BaseDatabaseModel
     /**
      * @param   string  $path  Current path relative to the site root, e.g. images/a/Foto 1.JPG
      * @param   string  $base  New name without extension, e.g. rode-fiets
+     * @param   bool    $force Rename although the image is used in a place that is not updated
      *
-     * @return  array  ['path' => new path, 'url' => new URL, 'rows' => number of updated records]
+     * @return  array  ['path' => new path, 'url' => new URL, 'rows' => number of updated records],
+     *                 or ['confirm' => true, 'usedIn' => string[]] when nothing was renamed yet
      */
-    public function rename(string $path, string $base): array
+    public function rename(string $path, string $base, bool $force = false): array
     {
         $path = ltrim(str_replace('\\', '/', $path), '/');
         $base = trim($base);
@@ -72,6 +74,11 @@ class RenameModel extends BaseDatabaseModel
         // On a case-insensitive disk "Foto.png" and "foto.png" are the same file: that is fine.
         if (file_exists($new) && strcasecmp($new, $old) !== 0) {
             throw new \RuntimeException(Text::sprintf('COM_COMPACTSEO_RENAME_EXISTS', basename($newPath)));
+        }
+
+        // Places this component does not update: tell the user first, and only go on after a confirmation.
+        if (!$force && ($usedIn = $this->unhandledUsage($path))) {
+            return ['confirm' => true, 'usedIn' => $usedIn];
         }
 
         // Via a temporary name, so a change in letter case also works on such disks.
@@ -207,6 +214,156 @@ class RenameModel extends BaseDatabaseModel
         }
 
         return $total;
+    }
+
+    /**
+     * Places that point to the image but are not updated by updateReferences():
+     * gallery extensions (any table with "gallery" in its name, e.g. Balbooa Gallery),
+     * template styles, and the settings files of templates (T4, Helix, Astroid ... keep JSON files).
+     *
+     * @return  string[]  Readable names, empty when nothing was found
+     */
+    public function unhandledUsage(string $path): array
+    {
+        $db     = $this->getDatabase();
+        $prefix = $db->getPrefix();
+        $needles = array_column($this->variants($path, $path), 0);
+        $found  = [];
+
+        try {
+            $tables = $db->getTableList();
+        } catch (\Throwable $e) {
+            $tables = [];
+        }
+
+        foreach ($tables as $table) {
+            if (!str_starts_with($table, $prefix)) {
+                continue;
+            }
+
+            $name    = substr($table, \strlen($prefix));
+            $isStyle = $name === 'template_styles';
+
+            if (!$isStyle && stripos($name, 'gallery') === false) {
+                continue;
+            }
+
+            $label = Text::_($isStyle ? 'COM_COMPACTSEO_RENAME_IN_TEMPLATE' : 'COM_COMPACTSEO_RENAME_IN_GALLERY');
+
+            if (\in_array($label, $found, true)) {
+                continue;
+            }
+
+            try {
+                if ($this->tableContains($table, $needles)) {
+                    $found[] = $label;
+                }
+            } catch (\Throwable $e) {
+                // A table we cannot read must not block the rename.
+                continue;
+            }
+        }
+
+        $label = Text::_('COM_COMPACTSEO_RENAME_IN_TEMPLATE');
+
+        if (!\in_array($label, $found, true) && $this->templateFilesContain($needles)) {
+            $found[] = $label;
+        }
+
+        return $found;
+    }
+
+    private function tableContains(string $table, array $needles): bool
+    {
+        $db   = $this->getDatabase();
+        $cols = array_keys(array_filter(
+            $db->getTableColumns($table),
+            static fn ($type) => (bool) preg_match('/char|text|json/i', (string) $type)
+        ));
+
+        if (!$cols) {
+            return false;
+        }
+
+        // The file name narrows it down in the database; the whole path is compared below.
+        $likes = [];
+
+        foreach (array_unique(array_map('basename', $needles)) as $file) {
+            foreach ($cols as $col) {
+                $likes[] = $db->quoteName($col) . ' LIKE ' . $db->quote('%' . $db->escape($file, true) . '%', false);
+            }
+        }
+
+        $query = $db->getQuery(true)
+            ->select($db->quoteName($cols))
+            ->from($db->quoteName($table))
+            ->where('(' . implode(' OR ', $likes) . ')');
+
+        foreach ($db->setQuery($query)->loadRowList() as $row) {
+            foreach ($row as $value) {
+                if ($this->containsPath((string) $value, $needles)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Settings files of templates: *.json below templates/ and media/templates/site/.
+     */
+    private function templateFilesContain(array $needles): bool
+    {
+        foreach (['/templates', '/media/templates/site'] as $dir) {
+            if (!is_dir(JPATH_ROOT . $dir)) {
+                continue;
+            }
+
+            try {
+                $files = new \RecursiveIteratorIterator(
+                    new \RecursiveCallbackFilterIterator(
+                        new \RecursiveDirectoryIterator(JPATH_ROOT . $dir, \FilesystemIterator::SKIP_DOTS),
+                        static fn ($f) => $f->isDir() ? $f->getFilename() !== 'node_modules' : strtolower($f->getExtension()) === 'json'
+                    ),
+                    \RecursiveIteratorIterator::LEAVES_ONLY,
+                    \RecursiveIteratorIterator::CATCH_GET_CHILD
+                );
+
+                foreach ($files as $file) {
+                    if ($file->isFile() && $file->isReadable() && $file->getSize() < 2097152
+                        && $this->containsPath((string) file_get_contents($file->getPathname()), $needles)) {
+                        return true;
+                    }
+                }
+            } catch (\Throwable $e) {
+                continue;
+            }
+        }
+
+        return false;
+    }
+
+    /** Whole path only, also when its slashes are escaped as in JSON. */
+    private function containsPath(string $text, array $needles): bool
+    {
+        // JSON may write the slashes as \/ and letters such as é as \u00e9.
+        $plain   = str_replace('\\/', '/', $text);
+        $changed = false;
+
+        foreach ($needles as $needle) {
+            $json = trim((string) json_encode($needle, JSON_UNESCAPED_SLASHES), '"');
+
+            foreach (array_unique([$needle, $json]) as $form) {
+                $this->replace($plain, [[$form, $form . '#']], $changed);
+
+                if ($changed) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     public const HTACCESS_BEGIN = '# BEGIN Compact SEO - image redirects (301)';

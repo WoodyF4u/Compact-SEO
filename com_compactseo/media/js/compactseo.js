@@ -755,9 +755,20 @@
     input.value = name;
     if (!name) { cardNotice(card, T('RENAME_INVALID'), 'danger'); return; }
     const btn = card.querySelector('.cs-rename-go');
+    const force = btn.dataset.force === '1';
     btn.disabled = true;
     try {
-      const json = await post('rename', { path: img.path, name });
+      const json = await post('rename', { path: img.path, name, force: force ? 1 : 0 });
+      if (json.data.confirm) {
+        // Used in a gallery or template: nothing was changed yet, a second click goes on.
+        const msg = card.querySelector('.cs-rename-ai-msg');
+        msg.className = 'cs-rename-ai-msg small mt-1 cs-issue cs-warn';
+        msg.textContent = T('RENAME_CONFIRM', json.data.usedIn.join(', '));
+        btn.dataset.force = '1';
+        btn.textContent = T('RENAME_ANYWAY');
+        btn.disabled = false;
+        return;
+      }
       const oldPath = img.path;
       const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
       const oldKey = `file|0|${img.ignoreKey}`;
@@ -2310,6 +2321,15 @@
         const card = ev.target.closest('.cs-item');
         card.querySelector('.cs-rename-form').classList.add('d-none');
         card.querySelector('.cs-rename-open').disabled = false;
+        // Forget an earlier "Rename anyway": the next time the warning is shown again.
+        const go = card.querySelector('.cs-rename-go');
+        if (go.dataset.force) {
+          delete go.dataset.force;
+          go.textContent = T('RENAME_GO');
+          const msg = card.querySelector('.cs-rename-ai-msg');
+          msg.className = 'cs-rename-ai-msg';
+          msg.textContent = '';
+        }
       }
       if (ev.target.closest('.cs-rename-go')) renameImage(ev.target.closest('.cs-item'));
 

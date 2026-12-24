@@ -182,7 +182,12 @@ class SeoController extends BaseController
 
             /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\RenameModel $model */
             $model  = $this->getModel('Rename', 'Administrator', ['ignore_request' => true]);
-            $result = $model->rename((string) $this->input->post->get('path', '', 'raw'), $this->input->post->getString('name', ''));
+            $result = $model->rename((string) $this->input->post->get('path', '', 'raw'), $this->input->post->getString('name', ''), $this->input->post->getInt('force', 0) === 1);
+
+            // Nothing renamed yet: the user is asked to confirm first.
+            if (!empty($result['confirm'])) {
+                return $result;
+            }
 
             // The sitemap lists image addresses: bring it up to date.
             try {
