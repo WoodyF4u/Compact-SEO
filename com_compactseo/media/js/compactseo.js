@@ -29,6 +29,17 @@
     const saved = Number(localStorage.getItem(`compactseo.limit.${tab}`));
     limit[tab] = LIMITS.includes(saved) && localStorage.getItem(`compactseo.limit.${tab}`) !== null ? saved : 20;
   });
+  /*
+   * Published / unpublished / all, on Menu items and Articles; remembered per tab.
+   * The numbers on these tabs follow the choice. The dashboard always counts published items only.
+   */
+  const PUB_TABS = ['menu', 'articles'];
+  const PUB_VALUES = ['published', 'unpublished', 'all'];
+  const pub = {};
+  PUB_TABS.forEach((tab) => {
+    const saved = localStorage.getItem(`compactseo.pub.${tab}`);
+    pub[tab] = PUB_VALUES.includes(saved) ? saved : 'published';
+  });
   const lists = { menu: opts.menu || [], articles: opts.articles || [], images: opts.images || [] };
 
   /* SEO import: one tab, one or more sources (RSSEO, Route 66). opts.rsseo is the chosen source's data. */
@@ -62,10 +73,23 @@
 
   /* ---------- checks ---------- */
 
-  const dupCount = (tab, field, value) => {
+  /** Can visitors reach the item? Archived articles (state 2) are still online. Images have no such state. */
+  function isPublished(tab, item) {
+    if (!item || !PUB_TABS.includes(tab)) return true;
+    return tab === 'menu' ? Number(item.published) === 1 : [1, 2].includes(Number(item.state));
+  }
+
+  /** Does the item belong in the list with the chosen published filter? */
+  function pubMatch(tab, item) {
+    return !PUB_TABS.includes(tab) || pub[tab] === 'all' || isPublished(tab, item) === (pub[tab] === 'published');
+  }
+
+  // A published item is only compared with other published items: nobody sees the unpublished ones.
+  const dupCount = (tab, field, value, item) => {
     const n = norm(value);
     if (!n) return 0;
-    return lists[tab].filter((it) => norm(effective(tab, it, field)) === n).length;
+    const online = isPublished(tab, item);
+    return lists[tab].filter((it) => (!online || isPublished(tab, it)) && norm(effective(tab, it, field)) === n).length;
   };
 
   function effective(tab, item, field) {
@@ -83,7 +107,7 @@
     if (!eff.trim()) issues.push(issue('error', T('EMPTY')));
     else if (n > R.titleMax) issues.push(issue('error', T('TOO_LONG', n - R.titleMax)));
     else if (n < R.titleMin) issues.push(issue('warn', T('TOO_SHORT', R.titleMin)));
-    if (dupCount(tab, 'page_title', eff) > 1) issues.push(issue('error', T('DUPLICATE')));
+    if (dupCount(tab, 'page_title', eff, item) > 1) issues.push(issue('error', T('DUPLICATE')));
 
     return { count: n, max: R.titleMax, issues };
   }
@@ -95,7 +119,7 @@
     if (!value.trim()) issues.push(issue('error', T('DESC_EMPTY')));
     else if (n > R.descMax) issues.push(issue('error', T('TOO_LONG', n - R.descMax)));
     else if (n < R.descMin) issues.push(issue('warn', T('TOO_SHORT', R.descMin)));
-    if (value.trim() && dupCount(tab, 'meta_description', value) > 1) issues.push(issue('error', T('DUPLICATE')));
+    if (value.trim() && dupCount(tab, 'meta_description', value, item) > 1) issues.push(issue('error', T('DUPLICATE')));
 
     return { count: n, max: R.descMax, min: R.descMin, issues };
   }
@@ -334,6 +358,8 @@
     state.filters.menu = 'all';
     state.menu = '';
     localStorage.setItem('compactseo.menu', '');
+    // Only for now: the remembered choice stays as it was.
+    pub.menu = 'all';
     const sel = document.getElementById('cs-menu-filter');
     if (sel) sel.value = '';
     if (state.search) {
@@ -1027,7 +1053,7 @@
   }
 
   /**
-   * The number of items that are not complete per tab, stored on the server (debounced) for the
+   * The number of published items (and images) that are not complete per tab, stored on the server (debounced) for the
    * "SEO up to date" notification on the Joomla dashboard. Only from the administrator.
    */
   const openCounts = {};
@@ -1049,6 +1075,8 @@
   function applyFilter(tab) {
     const container = document.querySelector(`[data-list="${tab}"]`);
     let open = 0;
+    // For the dashboard: whatever the filter shows, only published items count there.
+    let openOnline = 0;
     const matching = [];
     const cards = [];
 
@@ -1058,6 +1086,9 @@
       if (tab === 'images' && !state.showSystem && (lists.images[Number(card.dataset.id)] || {}).system) return;
       // Menu items: only those of the chosen menu (the counter on the tab still counts all).
       const incomplete = card.dataset.level === 'warn' || card.dataset.level === 'error';
+      const item = tab === 'images' ? null : findItem(tab, Number(card.dataset.id));
+      if (incomplete && isPublished(tab, item)) openOnline += 1;
+      if (!pubMatch(tab, item)) return;
       if (incomplete) open += 1;
       if (tab === 'menu' && activeMenu() && (findItem('menu', Number(card.dataset.id)) || {}).menu !== activeMenu()) return;
       cards.push({ card, incomplete });
@@ -1089,8 +1120,9 @@
 
     const counter = document.querySelector(`[data-count="${tab}"]`);
     if (counter) counter.textContent = open ? String(open) : '';
-    openCounts[tab] = open;
+    openCounts[tab] = openOnline;
     queueStats();
+    syncPubFilter();
     if (tab === 'menu') { updateMenuCounts(filter); renderMenuBulk(); }
 
     let empty = container.querySelector('.cs-empty');
@@ -1100,7 +1132,7 @@
         empty.className = 'cs-empty alert alert-success';
         container.append(empty);
       }
-      empty.textContent = filter === 'open' && !state.search ? T('ALL_DONE')
+      empty.textContent = !cards.length ? T('NOTHING_FOUND') : filter === 'open' && !state.search ? T('ALL_DONE')
         : filter === 'ignored' && !state.search ? T('NONE_IGNORED') : T('NOTHING_FOUND');
     } else if (empty) {
       empty.remove();
@@ -2040,6 +2072,7 @@
     const tabHelp = root.querySelector('.cs-help-tab');
     if (tabHelp && active && PAGE_TABS.includes(active.id)) tabHelp.href = `${opts.help}overview.html#${active.id}`;
     syncLimit();
+    syncPubFilter();
     syncFilterRadio();
   }
 
@@ -2055,6 +2088,46 @@
   /** The chosen menu, or '' (all menus) when it no longer exists. */
   function activeMenu() {
     return state.menu && menuNames().includes(state.menu) ? state.menu : '';
+  }
+
+  /** Drop-down "Published / Unpublished / All" in the filter bar, on Menu items and Articles. */
+  function addPubFilter() {
+    const bar = document.querySelector('#compactseo .cs-filterbar');
+    if (!bar || bar.querySelector('.cs-pub-filter')) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'cs-pub-filter';
+    wrap.innerHTML = `<label for="cs-pub-filter" class="visually-hidden">${esc(T('PUB_FILTER'))}</label>
+      <select id="cs-pub-filter" class="form-select" title="${esc(T('PUB_FILTER'))}">
+        ${PUB_VALUES.map((v) => `<option value="${v}">${esc(T(`PUB_${v.toUpperCase()}`))}</option>`).join('')}
+      </select> ${helpLink('pub-filter')}`;
+    bar.querySelector('.cs-search')?.insertAdjacentElement('afterend', wrap);
+  }
+
+  /** Show the choice of the open tab; the numbers follow the filter buttons, as in the menu list. */
+  function syncPubFilter() {
+    const select = document.getElementById('cs-pub-filter');
+    if (!select) return;
+    const active = document.querySelector('#compactseo joomla-tab-element[active]');
+    const tab = active && PUB_TABS.includes(active.id) ? active.id : '';
+    select.closest('.cs-pub-filter').classList.toggle('d-none', !tab);
+    if (!tab) return;
+    select.value = pub[tab];
+    const counts = { published: 0, unpublished: 0, all: 0 };
+    const filter = state.filters[tab];
+    document.querySelectorAll(`[data-list="${tab}"] .cs-item`).forEach((card) => {
+      const item = findItem(tab, Number(card.dataset.id));
+      if (!item || !filterMatch(card, filter)) return;
+      counts[isPublished(tab, item) ? 'published' : 'unpublished'] += 1;
+      counts.all += 1;
+    });
+    [...select.options].forEach((o) => { o.textContent = `${T(`PUB_${o.value.toUpperCase()}`)} (${counts[o.value]})`; });
+  }
+
+  /** Is the card in the list with this filter button (all, open, ignored)? */
+  function filterMatch(card, filter) {
+    if (filter === 'open') return card.dataset.level === 'warn' || card.dataset.level === 'error';
+    if (filter === 'ignored') return !!card.querySelector('.cs-line.cs-user-ignored');
+    return true;
   }
 
   /** Drop-down "All menus / <menu>" in the filter bar, only on Menu items and only with two menus or more. */
@@ -2086,11 +2159,7 @@
     let total = 0;
     document.querySelectorAll('[data-list="menu"] .cs-item').forEach((card) => {
       const it = findItem('menu', Number(card.dataset.id));
-      if (!it) return;
-      let hit = true;
-      if (filter === 'open') hit = card.dataset.level === 'warn' || card.dataset.level === 'error';
-      else if (filter === 'ignored') hit = !!card.querySelector('.cs-line.cs-user-ignored');
-      if (!hit) return;
+      if (!it || !pubMatch('menu', it) || !filterMatch(card, filter)) return;
       counts[it.menu] = (counts[it.menu] || 0) + 1;
       total += 1;
     });
@@ -2237,6 +2306,15 @@
         if (!active || !PAGE_TABS.includes(active.id)) return;
         limit[active.id] = Number(ev.target.value);
         localStorage.setItem(`compactseo.limit.${active.id}`, ev.target.value);
+        page[active.id] = 1;
+        applyFilter(active.id);
+        return;
+      }
+      if (ev.target.id === 'cs-pub-filter') {
+        const active = document.querySelector('#compactseo joomla-tab-element[active]');
+        if (!active || !PUB_TABS.includes(active.id)) return;
+        pub[active.id] = ev.target.value;
+        localStorage.setItem(`compactseo.pub.${active.id}`, ev.target.value);
         page[active.id] = 1;
         applyFilter(active.id);
         return;
@@ -2489,6 +2567,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     if (opts.statsOnly) { statsOnly(); return; }
     if (IMPORT && Object.keys(IMPORT.sources).length) useSource(Object.keys(IMPORT.sources)[0]); else opts.rsseo = null;
+    addPubFilter();
     addMenuFilter();
     ['menu', 'articles', 'images'].forEach(renderTab);
     addSystemSwitch();

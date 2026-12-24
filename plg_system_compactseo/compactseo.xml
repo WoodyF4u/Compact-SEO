@@ -5,7 +5,7 @@
 	<creationDate>2026-12-15</creationDate>
 	<copyright>(C) 2026 Wouter (Woody F4u)</copyright>
 	<license>GNU General Public License version 2 or later</license>
-	<version>0.1.14</version>
+	<version>0.1.15</version>
 	<description>PLG_SYSTEM_COMPACTSEO_XML_DESCRIPTION</description>
 	<namespace path="src">CompactSeo\Plugin\System\CompactSeo</namespace>
 	<files>
