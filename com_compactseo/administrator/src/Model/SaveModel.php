@@ -275,8 +275,9 @@ class SaveModel extends BaseDatabaseModel
             throw new \RuntimeException($model->getError() ?: Text::_('JERROR_AN_ERROR_HAS_OCCURRED'));
         }
 
-        $data  = $this->prepareDates($form, $data);
-        $valid = $model->validate($form, $data);
+        $data   = $this->prepareDates($form, $data);
+        $hidden = $this->extractHiddenFields($form, $data);
+        $valid  = $model->validate($form, $data);
 
         if ($valid === false) {
             $messages = [];
@@ -295,9 +296,76 @@ class SaveModel extends BaseDatabaseModel
             }
         }
 
+        // Put the stored values of the hidden fields back, so saving one field changes nothing else.
+        foreach ($hidden as [$path, $value]) {
+            $valid = $this->setPath($valid, $path, $value);
+        }
+
         if (!$model->save($valid)) {
             throw new \RuntimeException($model->getError() ?: Text::_('JERROR_AN_ERROR_HAS_OCCURRED'));
         }
+    }
+
+    /**
+     * Take the values of fields that Joomla does not show out of the data, and return them.
+     *
+     * A field can hide itself, e.g. attribs.show_vote when the plugin "Content - Vote" is disabled.
+     * The edit screen does not post such a field, and validation rejects the whole item when a value
+     * for it is present ("Invalid field: attribs.show_vote"), also when it is only an old stored value.
+     *
+     * @return  array  List of [path, value], path being e.g. ['attribs', 'show_vote']
+     */
+    private function extractHiddenFields(Form $form, array &$data): array
+    {
+        $hidden = [];
+
+        // The same fields that Form::validate() walks through: not the ones inside a subform.
+        foreach ($form->getXml()->xpath('//field[not(ancestor::field/form/*)]') ?: [] as $element) {
+            $name   = (string) $element['name'];
+            $groups = array_map('strval', $element->xpath('ancestor::fields[@name]/@name') ?: []);
+
+            // Find the array that holds the value.
+            $target = &$data;
+
+            foreach ($groups as $group) {
+                if (!\is_array($target) || !isset($target[$group])) {
+                    unset($target);
+                    continue 2;
+                }
+
+                $target = &$target[$group];
+            }
+
+            if (\is_array($target) && \array_key_exists($name, $target)
+                && $form->getField($name, implode('.', $groups)) === false) {
+                $hidden[] = [[...$groups, $name], $target[$name]];
+                unset($target[$name]);
+            }
+
+            unset($target);
+        }
+
+        return $hidden;
+    }
+
+    private function setPath(array $data, array $path, mixed $value): array
+    {
+        $target = &$data;
+
+        foreach ($path as $key) {
+            if (!\is_array($target)) {
+                return $data;
+            }
+
+            $target = &$target[$key];
+
+            // A missing group is created on the way.
+            $target ??= [];
+        }
+
+        $target = $value;
+
+        return $data;
     }
 
     /**
