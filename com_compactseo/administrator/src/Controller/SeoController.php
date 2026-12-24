@@ -37,7 +37,7 @@ class SeoController extends BaseController
             /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\SaveModel $model */
             $model = $this->getModel('Save', 'Administrator', ['ignore_request' => true]);
 
-            return match ($type) {
+            $result = match ($type) {
                 'menu'    => $model->saveMenuItem($id, $field, $value, ['show' => $input->getString('show', '')]),
                 'article' => $model->saveArticle($id, $field, $value),
                 'image'   => $model->saveImageAlt(
@@ -50,6 +50,30 @@ class SeoController extends BaseController
                 ),
                 default => throw new \RuntimeException(Text::_('COM_COMPACTSEO_ERROR_UNKNOWN_FIELD')),
             };
+
+            // A new title or description belongs to the text as it is now.
+            if (\in_array($type, ['menu', 'article'], true) && \in_array($field, ['page_title', 'meta_description'], true)) {
+                try {
+                    $this->getModel('Text', 'Administrator', ['ignore_request' => true])->accept($type, $id);
+                } catch (\Throwable $e) {
+                    // The field itself was saved; the next check picks the text up.
+                }
+            }
+
+            return $result;
+        }, Text::_('COM_COMPACTSEO_SAVED'));
+    }
+
+    /**
+     * "Still correct": the title and description also fit the changed text.
+     */
+    public function textok(): void
+    {
+        $this->respond(function () {
+            $this->getModel('Text', 'Administrator', ['ignore_request' => true])
+                ->accept($this->input->post->getCmd('type'), $this->input->post->getInt('id'));
+
+            return [];
         }, Text::_('COM_COMPACTSEO_SAVED'));
     }
 

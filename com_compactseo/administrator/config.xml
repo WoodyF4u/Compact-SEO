@@ -15,6 +15,11 @@
 		<field name="stopwords" type="textarea" rows="3" filter="string"
 			default="de,het,een,en,van,voor,met,op,in,aan,bij,of,te,the,a,an,and,of,for,to,in,on"
 			label="COM_COMPACTSEO_CONFIG_STOPWORDS" description="COM_COMPACTSEO_CONFIG_STOPWORDS_DESC" />
+		<field name="text_check" type="radio" layout="joomla.form.field.radio.switcher" default="1" filter="integer" label="COM_COMPACTSEO_CONFIG_TEXT_CHECK" description="COM_COMPACTSEO_CONFIG_TEXT_CHECK_DESC">
+			<option value="0">JNO</option>
+			<option value="1">JYES</option>
+		</field>
+		<field name="text_change" type="number" default="30" min="5" max="95" filter="integer" showon="text_check:1" label="COM_COMPACTSEO_CONFIG_TEXT_CHANGE" description="COM_COMPACTSEO_CONFIG_TEXT_CHANGE_DESC" />
 	</fieldset>
 	<fieldset name="rules_image" label="COM_COMPACTSEO_CONFIG_RULES_IMAGE">
 		<field name="note_image" type="note" class="alert alert-info w-100" label="COM_COMPACTSEO_CONFIG_SOURCES" description="COM_COMPACTSEO_CONFIG_SOURCES_IMAGE" />

@@ -32,6 +32,7 @@ return new class () implements InstallerScriptInterface {
     {
         $db = Factory::getContainer()->get(DatabaseInterface::class);
         $db->setQuery('DROP TABLE IF EXISTS ' . $db->quoteName('#__compactseo_ignore'))->execute();
+        $db->setQuery('DROP TABLE IF EXISTS ' . $db->quoteName('#__compactseo_texts'))->execute();
 
         return true;
     }
@@ -115,8 +116,8 @@ return new class () implements InstallerScriptInterface {
     }
 
     /**
-     * Table for checks the user chose to ignore. Created here (also on update),
-     * so sites that already run 1.0.0 get it too.
+     * Tables for checks the user chose to ignore, and for the words of article texts (to notice
+     * big changes). Created here (also on update), so existing sites get them too.
      */
     private function createTables(): void
     {
@@ -143,6 +144,30 @@ return new class () implements InstallerScriptInterface {
                 `created_by` int NOT NULL DEFAULT 0,
                 PRIMARY KEY (`id`),
                 UNIQUE KEY `idx_key` (`type`, `item_id`, `field`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+        }
+
+        $db->setQuery($sql)->execute();
+
+        if ($db->getServerType() === 'postgresql') {
+            $sql = 'CREATE TABLE IF NOT EXISTS ' . $db->quoteName('#__compactseo_texts') . ' (
+                "type" varchar(20) NOT NULL,
+                "item_id" integer NOT NULL,
+                "text_hash" char(32) NOT NULL,
+                "seo_hash" char(32) NOT NULL,
+                "words" text NOT NULL,
+                "created" timestamp without time zone NOT NULL,
+                PRIMARY KEY ("type", "item_id")
+            )';
+        } else {
+            $sql = 'CREATE TABLE IF NOT EXISTS ' . $db->quoteName('#__compactseo_texts') . ' (
+                `type` varchar(20) NOT NULL,
+                `item_id` int NOT NULL,
+                `text_hash` char(32) NOT NULL,
+                `seo_hash` char(32) NOT NULL,
+                `words` mediumtext NOT NULL,
+                `created` datetime NOT NULL,
+                PRIMARY KEY (`type`, `item_id`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
         }
 

@@ -904,6 +904,32 @@
 
   /* ---------- evaluation of a rendered card ---------- */
 
+  /**
+   * The article text changed a lot since the title and description were written: one notice per item,
+   * at the description, or at the page title when there is no description.
+   */
+  function textChanged(tab, item, line) {
+    if (tab === 'images' || !item || !item.textChanged || line.classList.contains('cs-dirty') || line.dataset.aiStatus) return false;
+    return line.dataset.field === (item.metaDesc ? 'meta_description' : item.pageTitle ? 'page_title' : '');
+  }
+
+  /** "Still correct": the title and description also fit the new text. */
+  async function acceptText(btn) {
+    const card = btn.closest('.cs-item');
+    const tab = card.dataset.tab;
+    const item = findItem(tab, Number(card.dataset.id));
+    btn.disabled = true;
+    try {
+      await post('textok', { type: tab === 'menu' ? 'menu' : 'article', id: item.id });
+      item.textChanged = 0;
+      cardNotice(card, T('TEXT_OK_DONE'));
+      refreshTab(tab);
+    } catch (e) {
+      btn.disabled = false;
+      cardNotice(card, e.message, 'danger');
+    }
+  }
+
   function evaluateLine(card, line) {
     const tab = card.dataset.tab;
     const field = line.dataset.field;
@@ -940,6 +966,12 @@
       }
     }
 
+    const changed = tab === 'images' ? null : findItem(tab, Number(card.dataset.id));
+    const textNote = textChanged(tab, changed, line);
+    // Only this notice: "Still correct" is the answer, so no "Ignore" (that would silence the line for good).
+    const onlyText = textNote && LEVELS[worst(res.issues)] === 0;
+    if (textNote) res.issues.push(issue('warn', T('TEXT_CHANGED', changed.textChanged)));
+
     if (line.dataset.serverError) res.issues.unshift(issue(line.dataset.serverLevel || 'error', line.dataset.serverError));
     if (line.dataset.notice) res.issues.push(issue('info', line.dataset.notice));
     if (line.dataset.aiStatus) res.issues.unshift(issue('busy', line.dataset.aiStatus));
@@ -966,7 +998,8 @@
       .map((x) => `<span class="cs-issue cs-${isIgnored ? 'info' : x.level}">${esc(x.text)}</span>`).join('')
       + (exempt ? `<span class="cs-issue cs-info"><strong>${esc(T(exempt === 'noindex' ? 'EXEMPT_NOINDEX' : 'EXEMPT_SITEMAP'))}</strong></span>`
         : isIgnored ? `<span class="cs-issue cs-info"><strong>${esc(T('IGNORED'))}</strong></span>${ignoreButton(key, false)}`
-        : (level === 'warn' || level === 'error') && !line.dataset.serverError ? ignoreButton(key, true) : '');
+        : `${textNote ? `<button type="button" class="btn btn-sm btn-outline-secondary cs-text-ok" title="${esc(T('TEXT_OK_TIP'))}">${esc(T('TEXT_OK'))}</button>` : ''}${
+          (level === 'warn' || level === 'error') && !line.dataset.serverError && !onlyText ? ignoreButton(key, true) : ''}`);
 
     return shown;
   }
@@ -1378,6 +1411,8 @@
     const item = findItem(tab, Number(f.id));
     if (f.field === 'page_title') item.pageTitle = f.value;
     if (f.field === 'meta_description') item.metaDesc = f.value;
+    // Written for the text as it is now (the server does the same).
+    if (f.field === 'page_title' || f.field === 'meta_description') item.textChanged = 0;
     if (f.field === 'alias') item.alias = f.value;
     if (f.field === 'h1') { item.pageHeading = f.value; item.showHeading = f.show; }
     if (f.field === 'title') {
@@ -2410,6 +2445,9 @@
         }
       }
       if (ev.target.closest('.cs-rename-go')) renameImage(ev.target.closest('.cs-item'));
+
+      const textOk = ev.target.closest('.cs-text-ok');
+      if (textOk) acceptText(textOk);
 
       const ignoreBtn = ev.target.closest('.cs-ignore');
       if (ignoreBtn) toggleIgnore(ignoreBtn);

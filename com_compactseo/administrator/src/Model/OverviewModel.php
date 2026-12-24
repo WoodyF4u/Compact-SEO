@@ -11,6 +11,7 @@ namespace CompactSeo\Component\CompactSeo\Administrator\Model;
 use CompactSeo\Component\CompactSeo\Administrator\Helper\SeoHelper;
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Extension\ExtensionHelper;
+use Joomla\CMS\Factory;
 use Joomla\CMS\MVC\Model\BaseDatabaseModel;
 use Joomla\CMS\Uri\Uri;
 use Joomla\Component\Content\Site\Helper\RouteHelper;
@@ -143,10 +144,22 @@ class OverviewModel extends BaseDatabaseModel
                 'editUrl'        => 'index.php?option=com_menus&task=item.edit&id=' . (int) $row->id,
                 'viewUrl'        => $this->viewUrl($row->home ? null : 'index.php?Itemid=' . (int) $row->id),
                 'excerpt'        => $option === 'com_content' && $view === 'article' ? ($articleExcerpts[(int) ($q['id'] ?? 0)] ?? '') : '',
+                'textChanged'    => 0,
             ];
         }
 
-        return $items;
+        // Menu items that show one article: did its text change a lot since the title and description were written?
+        $texts = [];
+
+        foreach ($items as $item) {
+            $article = $item['component'] === 'com_content' && $item['view'] === 'article' ? ($articleRowsById[$item['targetId']] ?? null) : null;
+
+            if ($article) {
+                $texts[$item['id']] = ['html' => $article->introtext . ' ' . $article->fulltext, 'title' => $item['pageTitle'], 'desc' => $item['metaDesc']];
+            }
+        }
+
+        return $this->addTextChanges('menu', $items, $texts);
     }
 
     /**
@@ -176,6 +189,7 @@ class OverviewModel extends BaseDatabaseModel
         }
 
         $items = [];
+        $texts = [];
 
         foreach ($rows as $row) {
             $attribs  = new Registry($row->attribs);
@@ -201,8 +215,28 @@ class OverviewModel extends BaseDatabaseModel
                 'editUrl'     => 'index.php?option=com_content&task=article.edit&id=' . (int) $row->id,
                 'viewUrl'     => $this->viewUrl(RouteHelper::getArticleRoute($row->id . ':' . $row->alias, $row->catid, $row->language)),
                 'excerpt'     => $this->excerpt($text),
+                'textChanged' => 0,
             ];
+            $texts[(int) $row->id] = ['html' => $row->introtext . ' ' . $row->fulltext, 'title' => (string) $attribs->get('article_page_title', ''), 'desc' => (string) $row->metadesc];
         }
+
+        return $this->addTextChanges('article', $items, $texts);
+    }
+
+    /**
+     * Add the percentage of changed text to the items where it is above the limit.
+     */
+    private function addTextChanges(string $type, array $items, array $texts): array
+    {
+        /** @var TextModel $model */
+        $model   = Factory::getApplication()->bootComponent('com_compactseo')->getMVCFactory()
+            ->createModel('Text', 'Administrator', ['ignore_request' => true]);
+        $changes = $model->getChanges($type, $texts);
+
+        foreach ($items as &$item) {
+            $item['textChanged'] = $changes[$item['id']] ?? 0;
+        }
+        unset($item);
 
         return $items;
     }
