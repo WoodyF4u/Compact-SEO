@@ -210,6 +210,7 @@ class OverviewModel extends BaseDatabaseModel
                 'h1InText'    => $heading['h1InText'],
                 'showTitle'   => $heading['showTitle'],
                 'textH1'      => $heading['textH1'],
+                'metaInText'  => $this->metaInText($text),
                 'menuItemId'  => $menuByArticle[(int) $row->id] ?? 0,
                 'checkedOut'  => (int) $row->checked_out,
                 'editUrl'     => 'index.php?option=com_content&task=article.edit&id=' . (int) $row->id,
@@ -536,6 +537,35 @@ class OverviewModel extends BaseDatabaseModel
         }
 
         return ['showTitle' => $show === 1, 'textH1' => $first, 'h1InText' => $count];
+    }
+
+    /**
+     * <meta> tags of a web page that ended up in an article text (pasted along with a complete HTML
+     * document). They belong in the head; a second description confuses search engines.
+     * Microdata (<meta itemprop="...">) is allowed in the text and is not counted.
+     *
+     * @return  array{total: int, description: int}
+     */
+    private function metaInText(string $html): array
+    {
+        $found = ['total' => 0, 'description' => 0];
+
+        // A ">" inside a quoted value does not end the tag.
+        preg_match_all('#<meta\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>#i', $html, $matches);
+
+        foreach ($matches[0] as $tag) {
+            if (SeoHelper::getAttribute($tag, 'itemprop') !== null) {
+                continue;
+            }
+
+            $found['total']++;
+
+            if (strtolower(trim((string) SeoHelper::getAttribute($tag, 'name'))) === 'description') {
+                $found['description']++;
+            }
+        }
+
+        return $found;
     }
 
     private function loadArticleRows(): array

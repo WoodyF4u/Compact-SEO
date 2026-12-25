@@ -208,6 +208,187 @@
     return { count: n, max: R.h1Max, soft: true, issues: issues.concat(articleH1Extra(item)) };
   }
 
+  /** <meta> tags pasted into the article text, for example a second description. */
+  function metaTextIssues(item) {
+    const m = item.metaInText || {};
+    if (m.description) return [issue('error', T('META_IN_TEXT_DESC', m.total))];
+    return m.total ? [issue('warn', T('META_IN_TEXT', m.total))] : [];
+  }
+
+  /* ---------- the H1 on the page itself ---------- */
+
+  /*
+   * What the H1 should be follows from the settings, but the template decides what is really printed
+   * (some print the article title as H2). So the public page is fetched and its headings are read.
+   * Results are kept in this browser, per address: { t: time, n: number of H1s, h: [H1 texts],
+   * o: [[tag, text] of other headings] } or { t, skip: reason } when the page could not be read.
+   */
+  const PAGE_STORE = 'compactseo.pagecheck';
+  const PAGE_PARALLEL = 3;
+  const PAGE_AUTO_MAX = 300;
+  const PAGE_WEEK = 7 * 86400000;
+  let pageResults = {};
+  try { pageResults = JSON.parse(localStorage.getItem(PAGE_STORE)) || {}; } catch (e) { pageResults = {}; }
+  Object.keys(pageResults).forEach((k) => { if (Date.now() - pageResults[k].t > 4 * PAGE_WEEK) delete pageResults[k]; });
+  const pageQueue = [];
+  const pageBusy = new Set();
+  let pageTotal = 0;
+  let pageDone = 0;
+  let pageStoreTimer = null;
+
+  /** Address of the public page on this host (path and query), or '' when there is nothing to check. */
+  function pageKey(tab, item) {
+    if (!item || !PUB_TABS.includes(tab) || !item.viewUrl || item.addressChanged || !isPublished(tab, item) || exemptReason(tab, item)) return '';
+    try {
+      const u = new URL(item.viewUrl, window.location.href);
+      return u.pathname + u.search;
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function storePages() {
+    clearTimeout(pageStoreTimer);
+    pageStoreTimer = setTimeout(() => {
+      try { localStorage.setItem(PAGE_STORE, JSON.stringify(pageResults)); } catch (e) { /* full or blocked: only kept for this visit */ }
+    }, 300);
+  }
+
+  async function readPage(key) {
+    const u = new URL(key, window.location.origin);
+    // hitcount=0: Joomla does not count this as a visit. The second one gets past a page cache.
+    u.searchParams.set('hitcount', '0');
+    u.searchParams.set('cscheck', String(Date.now()));
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 20000);
+    try {
+      // Without cookies: the page as a visitor sees it.
+      const response = await fetch(u.href, { credentials: 'omit', cache: 'no-store', signal: stop.signal });
+      if (!response.ok) return { skip: `HTTP ${response.status}` };
+      // A page for registered users sends visitors to the login form.
+      if (response.redirected && new URL(response.url).searchParams.has('return')) return { skip: T('PAGE_LOGIN') };
+      if (!/html/i.test(response.headers.get('content-type') || '')) return { skip: T('PAGE_NO_HTML') };
+      const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const text = (el) => el.textContent.replace(/\s+/g, ' ').trim().slice(0, 200);
+      const heads = [...doc.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter((el) => !el.closest('noscript, template'));
+      const h1 = heads.filter((el) => el.tagName === 'H1');
+      return {
+        n: h1.length,
+        h: h1.slice(0, 5).map(text),
+        o: heads.filter((el) => el.tagName !== 'H1').slice(0, 6).map((el) => [el.tagName, text(el)]),
+      };
+    } catch (e) {
+      return { skip: T('PAGE_UNREACHABLE') };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Add pages to the queue; first = in front (a page that was just saved). */
+  function queuePages(keys, first = false) {
+    if (opts.statsOnly) return;
+    [...new Set(keys)].filter((k) => k && !pageBusy.has(k) && !pageQueue.includes(k)).forEach((k) => {
+      if (first) pageQueue.unshift(k); else pageQueue.push(k);
+      pageTotal += 1;
+    });
+    while (pageBusy.size < PAGE_PARALLEL && pageQueue.length) runPage(pageQueue.shift());
+    renderPageBars();
+  }
+
+  async function runPage(key) {
+    pageBusy.add(key);
+    const result = await readPage(key);
+    pageBusy.delete(key);
+    pageResults[key] = { t: Date.now(), ...result };
+    pageDone += 1;
+    storePages();
+    PUB_TABS.forEach((tab) => {
+      lists[tab].filter((it) => pageKey(tab, it) === key).forEach((it) => {
+        const card = document.querySelector(`[data-list="${tab}"] .cs-item[data-id="${it.id}"]`);
+        if (card) evaluateCard(card);
+      });
+    });
+    if (!pageQueue.length && !pageBusy.size) { pageTotal = 0; pageDone = 0; settlePages(); }
+    queuePages([]);
+  }
+
+  /** All done: bring lists and numbers up to date, but never while someone is working in an item. */
+  function settlePages() {
+    if (document.activeElement && document.activeElement.closest('.cs-item')) {
+      document.addEventListener('focusout', () => setTimeout(settlePages, 300), { once: true });
+      return;
+    }
+    PUB_TABS.forEach(applyFilter);
+  }
+
+  const allPageKeys = (tab) => [...new Set(lists[tab].map((it) => pageKey(tab, it)).filter(Boolean))];
+
+  /** Pages without a result, or with one older than a week, are checked in the background. */
+  function autoCheckPages() {
+    const old = Date.now() - PAGE_WEEK;
+    const keys = [...new Set(PUB_TABS.flatMap(allPageKeys))].filter((k) => !pageResults[k] || pageResults[k].t < old);
+    queuePages(keys.slice(0, PAGE_AUTO_MAX));
+  }
+
+  /** Line above the list: how many pages were checked, and a button to do it again. */
+  function renderPageBars() {
+    PUB_TABS.forEach((tab) => {
+      const list = document.querySelector(`[data-list="${tab}"]`);
+      if (!list || opts.statsOnly) return;
+      let bar = list.parentElement.querySelector(':scope > .cs-pagecheck');
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.className = 'cs-pagecheck';
+        list.insertAdjacentElement('beforebegin', bar);
+      }
+      const keys = allPageKeys(tab);
+      const busy = pageBusy.size + pageQueue.length > 0;
+      bar.hidden = !keys.length;
+      bar.innerHTML = `<span>${busy ? spinner(T('PAGE_BUSY', pageDone, pageTotal)) : esc(T('PAGE_COUNT', keys.filter((k) => pageResults[k]).length, keys.length))}</span>
+        <button type="button" class="btn btn-sm btn-outline-secondary cs-pagecheck-go" data-tab="${tab}" ${busy ? 'disabled' : ''}>${esc(T('PAGE_RECHECK'))}</button> ${helpLink('h1-page')}`;
+    });
+  }
+
+  /** Something about the heading was saved: the old result no longer counts. */
+  function recheckPage(tab, item) {
+    const key = pageKey(tab, item);
+    if (!key) return;
+    delete pageResults[key];
+    storePages();
+    queuePages([key], true);
+  }
+
+  /**
+   * Compare the expected H1 with the page. known: is the expected text certain?
+   * Returns the issues, corrected where the page shows something else.
+   */
+  function pageH1Issues(tab, item, issues, expected, known) {
+    const r = pageResults[pageKey(tab, item)];
+    if (!r) return issues;
+    if (r.skip) return [...issues, issue('info', T('PAGE_SKIPPED', r.skip))];
+
+    const guesses = ['H1_FROM_ARTICLE', 'H1_FROM_CATEGORY', 'H1_FROM_ARTICLE_TEXT', 'H1_UNKNOWN'].map((k) => T(k));
+    const rest = issues.filter((x) => !guesses.includes(x.text));
+    const plain = (s) => norm(s).replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"');
+    const want = plain(expected);
+    const same = (s) => { const p = plain(s); return !!p && !!want && (p.includes(want) || want.includes(p)); };
+
+    if (r.n === 0) {
+      const other = known && r.o.find((x) => plain(x[1]) === want);
+      if (other) return [...rest, issue('warn', T('PAGE_H1_AS', other[0]))];
+      // "No H1" is already there when none was expected.
+      return issues.some((x) => x.text === T('NO_H1') || x.text === T('H1_TEXT_NONE')) ? rest : [...rest, issue('warn', T('PAGE_H1_NONE'))];
+    }
+    if (r.n > 1) return [...rest, issue('warn', T('PAGE_H1_MORE', r.n, r.h.map((x) => `“${x || T('PAGE_EMPTY')}”`).join(', ')))];
+    if (!r.h[0]) return [...rest, issue('warn', T('PAGE_H1_EMPTY'))];
+    if (known && want && !same(r.h[0])) return [...rest, issue('warn', T('PAGE_H1_OTHER', r.h[0]))];
+    if (!known || !want) {
+      const none = [T('NO_H1'), T('H1_NONE')];
+      return [...rest.filter((x) => !none.includes(x.text)), issue('info', T('PAGE_H1_IS', r.h[0]))];
+    }
+    return [...issues, issue('info', T('PAGE_H1_OK'))];
+  }
+
   function checkAlt(usage, value, decorative, fileName) {
     const n = len(value);
     const issues = [];
@@ -948,9 +1129,19 @@
     } else {
       const it = findItem(tab, Number(card.dataset.id));
       if (field === 'page_title') res = checkTitle(tab, it, value);
-      else if (field === 'meta_description') res = checkDesc(tab, it, value);
+      else if (field === 'meta_description') {
+        res = checkDesc(tab, it, value);
+        if (tab === 'articles') res.issues = res.issues.concat(metaTextIssues(it));
+      }
       else if (field === 'alias') res = checkAlias(value);
-      else if (field === 'title') res = h1FromText(it) ? articleTextH1Check(it, value) : h1Check(value, articleH1Extra(it));
+      else if (field === 'title') {
+        const own = menuHeadingOn(it);
+        res = h1FromText(it) ? articleTextH1Check(it, value) : h1Check(value, articleH1Extra(it));
+        // Changed but not saved yet: the page still shows the old heading.
+        if (!line.classList.contains('cs-dirty')) {
+          res.issues = pageH1Issues(tab, it, res.issues, own ? menuH1(own, own.showHeading, own.pageHeading).text : h1FromText(it) ? it.textH1 : value, true);
+        }
+      }
       else if (field === 'h1') {
         const show = line.querySelector('.cs-show').value;
         const h = menuH1(it, show, value);
@@ -963,6 +1154,7 @@
         else input.placeholder = it.pageTitle || it.title;
         res = h1Check(h.text, h.extra);
         res.count = len(h.text);
+        if (!line.classList.contains('cs-dirty')) res.issues = pageH1Issues(tab, it, res.issues, h.text, h.from !== 'unknown' && h.from !== 'none');
       }
     }
 
@@ -1392,6 +1584,8 @@
       button.innerHTML = `${SAVE_ICON} ${esc(T('SAVE'))}`;
     }
 
+    if (field === 'h1' || field === 'title') recheckPage(tab, findItem(tab, Number(card.dataset.id)));
+
     refreshTab(tab);
     if (tab === 'articles') { refreshTab('menu'); }
     if (tab === 'menu') { refreshTab('articles'); }
@@ -1413,7 +1607,8 @@
     if (f.field === 'meta_description') item.metaDesc = f.value;
     // Written for the text as it is now (the server does the same).
     if (f.field === 'page_title' || f.field === 'meta_description') item.textChanged = 0;
-    if (f.field === 'alias') item.alias = f.value;
+    // The address is new too: known again after the lists are fetched.
+    if (f.field === 'alias') { item.addressChanged = item.addressChanged || item.alias !== f.value; item.alias = f.value; }
     if (f.field === 'h1') { item.pageHeading = f.value; item.showHeading = f.show; }
     if (f.field === 'title') {
       item.title = f.value;
@@ -2446,6 +2641,9 @@
       }
       if (ev.target.closest('.cs-rename-go')) renameImage(ev.target.closest('.cs-item'));
 
+      const recheck = ev.target.closest('.cs-pagecheck-go');
+      if (recheck) { queuePages(allPageKeys(recheck.dataset.tab)); return; }
+
       const textOk = ev.target.closest('.cs-text-ok');
       if (textOk) acceptText(textOk);
 
@@ -2555,6 +2753,7 @@
         });
         if (JSON.stringify(fresh) === JSON.stringify(lists[tab])) return;
         const oldIds = lists[tab].map((it) => (tab === 'images' ? it.path : String(it.id)));
+        const before = new Set(lists[tab].map((it) => JSON.stringify(it)));
         lists[tab] = fresh;
         const newIds = new Set(fresh.map((it) => (tab === 'images' ? it.path : String(it.id))));
         // Messages of items that are gone are dropped; images are keyed by position, so start clean there.
@@ -2577,6 +2776,11 @@
           });
         });
         refreshTab(tab);
+        // Read the pages of new or changed items again.
+        if (tab !== 'images') {
+          const changed = fresh.filter((it) => !before.has(JSON.stringify(it))).map((it) => pageKey(tab, it));
+          if (changed.length <= PAGE_AUTO_MAX) queuePages(changed, true);
+        }
       });
     } catch (e) {
       // Keep the page as it is; the next visit tries again.
@@ -2615,5 +2819,8 @@
     renderRsseo();
     bind();
     bindRsseo();
+    renderPageBars();
+    // Let the screen settle first.
+    setTimeout(autoCheckPages, 1000);
   });
 })();
