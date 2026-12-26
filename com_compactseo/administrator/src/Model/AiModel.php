@@ -70,10 +70,6 @@ class AiModel extends BaseDatabaseModel
 
         [$title, $text, $language] = $this->source($type, $id);
 
-        if (trim($title . $text) === '') {
-            throw new \RuntimeException(Text::_('COM_COMPACTSEO_AI_NO_TEXT'));
-        }
-
         $rules = SeoHelper::getRules();
         $task  = $field === 'title' || $field === 'h1'
             ? sprintf(
@@ -91,6 +87,49 @@ class AiModel extends BaseDatabaseModel
                 $rules['descMin'],
                 $rules['descMax']
             ));
+
+        return $this->askAbout($title, $text, $language, $task, $key, $model);
+    }
+
+    /**
+     * An H1 that visitors do not see, for the button below the article text. The title and text come
+     * from the editor, so this also works for an article that was not saved yet.
+     *
+     * @param   string  $title     Article title as it is in the form
+     * @param   string  $html      Article text as it is in the editor
+     * @param   string  $language  Language of the article, * or empty for all
+     * @param   string  $model     The model for this attempt
+     */
+    public function suggestHiddenHeading(string $title, string $html, string $language, string $model = ''): array
+    {
+        $key   = trim((string) ComponentHelper::getParams('com_compactseo')->get('gemini_key', ''));
+        $model = $model !== '' ? $model : self::chosenModel();
+
+        if (!\in_array($model, self::models(), true)) {
+            throw new \RuntimeException(Text::sprintf('COM_COMPACTSEO_AI_BAD_MODEL', $model));
+        }
+
+        if ($key === '') {
+            throw new \RuntimeException(Text::_('COM_COMPACTSEO_AI_NO_KEY'));
+        }
+
+        $task = sprintf(
+            'Write the main heading (H1) of this web page, at most %d characters. Visitors do not see it: screen readers read it out and search engines use it. Say plainly what the page is about, in words a visitor would search for. No slogan, no full stop at the end.',
+            SeoHelper::getRules()['h1Max']
+        );
+        $language = preg_match('/^[a-z]{2,3}-[A-Z]{2}$/', $language) ? $language : '';
+
+        return $this->askAbout(mb_substr(trim(strip_tags($title)), 0, 255), $this->plain($html), $this->lang($language), $task, $key, $model);
+    }
+
+    /**
+     * Give the model a task about a page, with the title and text of that page.
+     */
+    private function askAbout(string $title, string $text, string $language, string $task, string $key, string $model): array
+    {
+        if (trim($title . $text) === '') {
+            throw new \RuntimeException(Text::_('COM_COMPACTSEO_AI_NO_TEXT'));
+        }
 
         $system = 'You write SEO texts for a website. ' . $task
             . ' Write in the same language as the page text' . ($language ? ' (language code ' . $language . ')' : '') . '.'

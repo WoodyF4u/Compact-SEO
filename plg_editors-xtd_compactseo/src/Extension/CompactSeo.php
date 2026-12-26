@@ -8,10 +8,14 @@
 
 namespace CompactSeo\Plugin\EditorsXtd\CompactSeo\Extension;
 
+use CompactSeo\Component\CompactSeo\Administrator\Model\AiModel;
+use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Editor\Button\Button;
 use Joomla\CMS\Event\Editor\EditorButtonsSetupEvent;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Plugin\CMSPlugin;
+use Joomla\CMS\Session\Session;
+use Joomla\CMS\Uri\Uri;
 use Joomla\Event\SubscriberInterface;
 
 \defined('_JEXEC') or die;
@@ -47,6 +51,8 @@ final class CompactSeo extends CMSPlugin implements SubscriberInterface
             Text::script('PLG_EDITORS-XTD_COMPACTSEO_' . $key);
         }
 
+        $this->prepareAi();
+
         $wa = $app->getDocument()->getWebAssetManager();
 
         // The button layout loads the asset "editor-button.<button name>" by itself.
@@ -67,5 +73,44 @@ final class CompactSeo extends CMSPlugin implements SubscriberInterface
             'iconSVG' => '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M3 5h2.5v5.5h5V5H13v14h-2.5v-6h-5v6H3zM18 8h2v11h-2.5v-8L15 12V9.8z"/></svg>',
             'name'    => 'editors-xtd_compactseo',
         ]));
+    }
+
+    /**
+     * "AI suggestion" in the dialog: only with a key in the Options of Compact SEO, and for users who
+     * may use Compact SEO. The key itself stays on the server.
+     */
+    private function prepareAi(): void
+    {
+        $app  = $this->getApplication();
+        $user = $app->getIdentity();
+
+        if (!$user || !$user->authorise($app->isClient('administrator') ? 'core.manage' : 'compactseo.frontend', 'com_compactseo')) {
+            return;
+        }
+
+        try {
+            if (!ComponentHelper::isEnabled('com_compactseo') || !class_exists(AiModel::class) || !AiModel::isConfigured()) {
+                return;
+            }
+        } catch (\Throwable $e) {
+            return;
+        }
+
+        // The same texts as on the screens of Compact SEO.
+        $app->getLanguage()->load('com_compactseo', JPATH_ADMINISTRATOR . '/components/com_compactseo');
+
+        foreach (['', '_BUSY', '_ASKING', '_RETRY', '_OTHER_MODEL', '_FALLBACK', '_FREE_BUSY', '_RESET', '_RESET_DONE'] as $key) {
+            Text::script('COM_COMPACTSEO_JS_AI' . $key);
+        }
+
+        Text::script('COM_COMPACTSEO_JS_SERVER_ERROR');
+        Text::script('PLG_EDITORS-XTD_COMPACTSEO_AI_NOTE');
+        Text::script('PLG_EDITORS-XTD_COMPACTSEO_AI_FILLED');
+
+        $app->getDocument()->addScriptOptions('plg_editors-xtd_compactseo', [
+            'ai'    => AiModel::models(),
+            'url'   => Uri::base(true) . '/index.php?option=com_compactseo&format=json&task=seo.suggest',
+            'token' => Session::getFormToken(),
+        ]);
     }
 }

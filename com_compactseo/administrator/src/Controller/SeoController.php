@@ -330,6 +330,16 @@ class SeoController extends BaseController
                 return $model->suggestImage((string) $input->get('path', '', 'raw'), $input->getInt('id'), $input->getCmd('field'), $aiModel);
             }
 
+            // The button "Invisible H1" below the article text: what is in the editor now, saved or not.
+            if ($input->getCmd('type') === 'editor') {
+                return $model->suggestHiddenHeading(
+                    (string) $input->get('title', '', 'raw'),
+                    (string) $input->get('text', '', 'raw'),
+                    (string) $input->get('language', '', 'string'),
+                    $aiModel
+                );
+            }
+
             return $model->suggest($input->getCmd('type'), $input->getInt('id'), $input->getCmd('field'), $aiModel);
         }, Text::_('COM_COMPACTSEO_AI_DONE'));
     }
