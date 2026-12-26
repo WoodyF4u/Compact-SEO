@@ -140,6 +140,7 @@ class OverviewModel extends BaseDatabaseModel
                 'pageHeading'    => (string) $params->get('page_heading', ''),
                 'fallbackH1'     => $fallbackH1,
                 'fallbackSource' => $fallbackSource,
+                'articleTitle'   => $option === 'com_content' && $view === 'article' ? ($articleTitles[(int) ($q['id'] ?? 0)] ?? '') : '',
                 'checkedOut'     => (int) $row->checked_out,
                 'editUrl'        => 'index.php?option=com_menus&task=item.edit&id=' . (int) $row->id,
                 'viewUrl'        => $this->viewUrl($row->home ? null : 'index.php?Itemid=' . (int) $row->id),
@@ -172,12 +173,14 @@ class OverviewModel extends BaseDatabaseModel
         // Articles with their own menu item: that menu item decides the browser title.
         $db    = $this->getDatabase();
         $query = $db->getQuery(true)
-            ->select($db->quoteName(['id', 'link', 'params']))
+            ->select($db->quoteName(['id', 'link', 'params', 'published']))
             ->from($db->quoteName('#__menu'))
             ->where($db->quoteName('client_id') . ' = 0')
             ->where($db->quoteName('type') . ' = ' . $db->quote('component'))
             ->whereIn($db->quoteName('published'), [0, 1])
-            ->where($db->quoteName('link') . ' LIKE ' . $db->quote('index.php?option=com_content&view=article&id=%'));
+            ->where($db->quoteName('link') . ' LIKE ' . $db->quote('index.php?option=com_content&view=article&id=%'))
+            // More than one menu item: a published one goes first (the last row is used).
+            ->order($db->quoteName('published') . ', ' . $db->quoteName('id') . ' DESC');
 
         $menuByArticle     = [];
         $menuParamsArticle = [];
@@ -185,7 +188,11 @@ class OverviewModel extends BaseDatabaseModel
         foreach ($db->setQuery($query)->loadObjectList() as $menu) {
             $q = $this->parseLink($menu->link);
             $menuByArticle[(int) ($q['id'] ?? 0)]     = (int) $menu->id;
-            $menuParamsArticle[(int) ($q['id'] ?? 0)] = new Registry($menu->params);
+
+            // An unpublished menu item does not decide how the article looks.
+            if ((int) $menu->published === 1) {
+                $menuParamsArticle[(int) ($q['id'] ?? 0)] = new Registry($menu->params);
+            }
         }
 
         $items = [];
@@ -209,6 +216,8 @@ class OverviewModel extends BaseDatabaseModel
                 'robots'      => (string) $metadata->get('robots', ''),
                 'h1InText'    => $heading['h1InText'],
                 'showTitle'   => $heading['showTitle'],
+                'showTitleSet' => (string) $attribs->get('show_title', ''),
+                'globalTitle' => (int) ComponentHelper::getParams('com_content')->get('show_title', 1),
                 'textH1'      => $heading['textH1'],
                 'metaInText'  => $this->metaInText($text),
                 'menuItemId'  => $menuByArticle[(int) $row->id] ?? 0,
@@ -521,10 +530,12 @@ class OverviewModel extends BaseDatabaseModel
         $show    = (int) ComponentHelper::getParams('com_content')->get('show_title', 1);
         $attribs = new Registry($row->attribs);
 
-        foreach ([$attribs->get('show_title', ''), $menuParams ? $menuParams->get('show_title', '') : ''] as $value) {
-            if ($value !== '' && $value !== null) {
-                $show = (int) $value;
-            }
+        // On the page of its own menu item Joomla looks at the menu item and then the general
+        // setting; the setting of the article itself does not count there.
+        $value = $menuParams ? $menuParams->get('show_title', '') : $attribs->get('show_title', '');
+
+        if ($value !== '' && $value !== null) {
+            $show = (int) $value;
         }
 
         $text  = $row->introtext . $row->fulltext;

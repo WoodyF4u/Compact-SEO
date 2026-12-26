@@ -151,7 +151,21 @@
     return { count: n, max: R.h1Max, issues };
   }
 
+  /** Is the invisible H1 chosen? (Switching the heading or title on in Joomla itself ends that.) */
+  function isHiddenH1(tab, item) {
+    if (!item) return false;
+    return ignored.has(`${tab === 'menu' ? 'menu' : 'article'}|${item.id}|h1hidden`) && (tab === 'menu' ? item.showHeading : item.showTitleSet) === '0';
+  }
+
+  /** Published menu item that shows this article: its settings decide about the title, not those of the article. */
+  function ownMenu(item) {
+    return (item.menuItemId && lists.menu.find((m) => m.id === item.menuItemId && Number(m.published) === 1)) || null;
+  }
+
   function menuH1(item, show, heading) {
+    if (show === 'hidden') {
+      return { text: heading || item.articleTitle || item.pageTitle || item.title, extra: [issue('info', T('H1_INVISIBLE_WHY'))], from: 'hidden' };
+    }
     const on = show === '' ? Number(item.globalHeading) === 1 : show === '1';
 
     if (on) {
@@ -275,6 +289,8 @@
       return {
         n: h1.length,
         h: h1.slice(0, 5).map(text),
+        // Out of sight for visitors: ours, or a class of the template for screen readers.
+        v: !!h1[0] && !!h1[0].closest('.cs-h1-hidden, .visually-hidden, .sr-only, .screen-reader-text, .uk-hidden-visually'),
         o: heads.filter((el) => el.tagName !== 'H1').slice(0, 6).map((el) => [el.tagName, text(el)]),
       };
     } catch (e) {
@@ -362,7 +378,7 @@
    * Compare the expected H1 with the page. known: is the expected text certain?
    * Returns the issues, corrected where the page shows something else.
    */
-  function pageH1Issues(tab, item, issues, expected, known) {
+  function pageH1Issues(tab, item, issues, expected, known, invisible = false) {
     const r = pageResults[pageKey(tab, item)];
     if (!r) return issues;
     if (r.skip) return [...issues, issue('info', T('PAGE_SKIPPED', r.skip))];
@@ -373,6 +389,7 @@
     const want = plain(expected);
     const same = (s) => { const p = plain(s); return !!p && !!want && (p.includes(want) || want.includes(p)); };
 
+    if (r.n === 0 && invisible) return [...rest, issue('warn', T('PAGE_H1_PLUGIN'))];
     if (r.n === 0) {
       const other = known && r.o.find((x) => plain(x[1]) === want);
       if (other) return [...rest, issue('warn', T('PAGE_H1_AS', other[0]))];
@@ -386,7 +403,7 @@
       const none = [T('NO_H1'), T('H1_NONE')];
       return [...rest.filter((x) => !none.includes(x.text)), issue('info', T('PAGE_H1_IS', r.h[0]))];
     }
-    return [...issues, issue('info', T('PAGE_H1_OK'))];
+    return [...issues, issue('info', T(r.v ? 'PAGE_H1_OK_INVISIBLE' : 'PAGE_H1_OK'))];
   }
 
   function checkAlt(usage, value, decorative, fileName) {
@@ -864,12 +881,14 @@
   }
 
   function renderMenu(item) {
+    const invisible = isHiddenH1('menu', item);
     const showSelect = `
       <select class="form-select form-select-sm cs-show" aria-label="${esc(T('SHOW_HEADING'))}" title="${esc(T('SHOW_HEADING'))}">
         <option value="" ${item.showHeading === '' ? 'selected' : ''}>${esc(T('SHOW_GLOBAL', Number(item.globalHeading) === 1 ? T('SHOW') : T('HIDE')))}</option>
         <option value="1" ${item.showHeading === '1' ? 'selected' : ''}>${esc(T('SHOW'))}</option>
-        <option value="0" ${item.showHeading === '0' ? 'selected' : ''}>${esc(T('HIDE'))}</option>
-      </select>`;
+        <option value="0" ${item.showHeading === '0' && !invisible ? 'selected' : ''}>${esc(T('HIDE'))}</option>
+        <option value="hidden" ${invisible ? 'selected' : ''}>${esc(T('INVISIBLE'))}</option>
+      </select> ${helpLink('h1-hidden')}`;
 
     return `
       <div class="card cs-item" data-tab="menu" data-id="${item.id}">
@@ -893,6 +912,19 @@
       </div>`;
   }
 
+  /** Article title on the page: shown, not shown, or as invisible H1. With its own menu item, that decides. */
+  function titleSelect(item) {
+    const own = ownMenu(item);
+    const now = own ? '' : isHiddenH1('articles', item) ? 'hidden' : item.showTitleSet;
+    const option = (value, text) => `<option value="${value}" ${now === value ? 'selected' : ''}>${esc(text)}</option>`;
+    const tip = own ? T('SHOW_TITLE_MENU', own.id) : T('SHOW_TITLE');
+    return `
+      <select class="form-select form-select-sm cs-show" aria-label="${esc(tip)}" title="${esc(tip)}" ${own ? 'disabled' : ''}>
+        ${own ? option('', T('VIA_MENU', own.id)) : `${option('', T('SHOW_GLOBAL', Number(item.globalTitle) === 1 ? T('SHOW') : T('HIDE')))}
+        ${option('1', T('SHOW'))}${option('0', T('HIDE'))}${option('hidden', T('INVISIBLE'))}`}
+      </select> ${helpLink('h1-hidden')}`;
+  }
+
   function renderArticle(item) {
     return `
       <div class="card cs-item" data-tab="articles" data-id="${item.id}">
@@ -910,7 +942,7 @@
           ${lineHtml({ field: 'page_title', label: T('PAGE_TITLE'), value: item.pageTitle, placeholder: item.title, afterControl: tools(proposalButton('title'), 'AI_TITLE') })}
           ${lineHtml({ field: 'meta_description', label: T('META_DESC'), value: item.metaDesc, textarea: true, afterControl: tools(proposeButton(item), 'AI_TITLE') })}
           ${lineHtml({ field: 'alias', label: T('ALIAS'), value: item.alias, afterControl: tools(proposalButton('alias'), '') })}
-          ${lineHtml({ field: 'title', label: h1FromText(item) ? T('TITLE_HIDDEN_LABEL') : T('H1_TITLE'), value: item.title, afterControl: h1FromText(item) ? '' : tools(proposalButton('h1'), 'AI_H1_TITLE') })}
+          ${lineHtml({ field: 'title', label: T('H1_TITLE'), value: item.title, extraControl: titleSelect(item), afterControl: h1FromText(item) ? '' : tools(proposalButton('h1'), 'AI_H1_TITLE') })}
         </div>
       </div>`;
   }
@@ -1135,26 +1167,43 @@
       }
       else if (field === 'alias') res = checkAlias(value);
       else if (field === 'title') {
-        const own = menuHeadingOn(it);
-        res = h1FromText(it) ? articleTextH1Check(it, value) : h1Check(value, articleH1Extra(it));
-        // Changed but not saved yet: the page still shows the old heading.
-        if (!line.classList.contains('cs-dirty')) {
-          res.issues = pageH1Issues(tab, it, res.issues, own ? menuH1(own, own.showHeading, own.pageHeading).text : h1FromText(it) ? it.textH1 : value, true);
+        const select = line.querySelector('.cs-show');
+        const menu = ownMenu(it);
+        const headed = menuHeadingOn(it);
+        const invisible = menu ? isHiddenH1('menu', menu) : select.value === 'hidden';
+        // The choice in the list may not be saved yet.
+        const now = menu ? it : { ...it, showTitle: select.value === '' ? Number(it.globalTitle) === 1 : select.value === '1' };
+        const inText = h1FromText(now);
+        let expected;
+        if (invisible) {
+          expected = menu ? menuH1(menu, 'hidden', menu.pageHeading).text : value;
+          res = h1Check(expected, [issue('info', T('H1_INVISIBLE_WHY'))]);
+          if (!value) res.issues.unshift(issue('error', T('EMPTY')));
+          if (menu && menu.pageHeading) res.issues.push(issue('info', T('H1_INVISIBLE_MENU', menu.id, expected)));
+          if (it.h1InText) res.issues.push(issue('warn', T('H1_INVISIBLE_TEXT')));
+        } else {
+          expected = headed ? menuH1(headed, headed.showHeading, headed.pageHeading).text : inText ? it.textH1 : value;
+          res = inText ? articleTextH1Check(now, value) : h1Check(value, articleH1Extra(now));
         }
+        line.querySelector('.cs-label').textContent = invisible ? T('TITLE_INVISIBLE_LABEL') : inText ? T('TITLE_HIDDEN_LABEL') : T('H1_TITLE');
+        // Changed but not saved yet: the page still shows the old heading.
+        if (!line.classList.contains('cs-dirty')) res.issues = pageH1Issues(tab, it, res.issues, expected, true, invisible);
       }
       else if (field === 'h1') {
         const show = line.querySelector('.cs-show').value;
         const h = menuH1(it, show, value);
-        input.disabled = h.from !== 'heading';
+        const editable = h.from === 'heading' || h.from === 'hidden';
+        input.disabled = !editable;
         const h1Ai = line.querySelector('.cs-ai');
         if (h1Ai && !line.dataset.aiStatus) h1Ai.disabled = input.disabled;
         const h1Prop = line.querySelector('.cs-proposal');
         if (h1Prop) h1Prop.disabled = input.disabled;
-        if (h.from !== 'heading') input.placeholder = h.text || '';
+        if (h.from === 'hidden') input.placeholder = it.articleTitle || it.pageTitle || it.title;
+        else if (!editable) input.placeholder = h.text || '';
         else input.placeholder = it.pageTitle || it.title;
         res = h1Check(h.text, h.extra);
         res.count = len(h.text);
-        if (!line.classList.contains('cs-dirty')) res.issues = pageH1Issues(tab, it, res.issues, h.text, h.from !== 'unknown' && h.from !== 'none');
+        if (!line.classList.contains('cs-dirty')) res.issues = pageH1Issues(tab, it, res.issues, h.text, h.from !== 'unknown' && h.from !== 'none', h.from === 'hidden');
       }
     }
 
@@ -1557,7 +1606,8 @@
       fields = { type: 'image', id: usage.articleId, field: 'alt', location: usage.location, index: usage.index, src: usage.src, value, decorative: deco ? 1 : 0 };
     } else {
       fields = { type: tab === 'menu' ? 'menu' : 'article', id: card.dataset.id, field, value };
-      if (field === 'h1') fields.show = line.querySelector('.cs-show').value;
+      const show = line.querySelector('.cs-show');
+      if ((field === 'h1' || field === 'title') && show && !show.disabled) fields.show = show.value;
     }
 
     button.disabled = true;
@@ -1565,6 +1615,7 @@
 
     try {
       const json = await post('save', fields);
+      if (json.data && json.data.ignored) ignored = new Set(json.data.ignored);
       applySaved(tab, card, line, fields);
       delete line.dataset.serverError; delete line.dataset.serverLevel;
       if (field === 'alias') line.dataset.notice = T('ALIAS_REDIRECT_TIP');
@@ -1589,6 +1640,8 @@
     refreshTab(tab);
     if (tab === 'articles') { refreshTab('menu'); }
     if (tab === 'menu') { refreshTab('articles'); }
+    // The choice also changes whether the title of the linked article is shown: fetch the lists again.
+    if (fields.show !== undefined) { lastRefresh = 0; reloadLists(); }
   }
 
   function applySaved(tab, card, line, f) {
@@ -1609,8 +1662,12 @@
     if (f.field === 'page_title' || f.field === 'meta_description') item.textChanged = 0;
     // The address is new too: known again after the lists are fetched.
     if (f.field === 'alias') { item.addressChanged = item.addressChanged || item.alias !== f.value; item.alias = f.value; }
-    if (f.field === 'h1') { item.pageHeading = f.value; item.showHeading = f.show; }
+    if (f.field === 'h1') { item.pageHeading = f.value; item.showHeading = f.show === 'hidden' ? '0' : f.show; }
     if (f.field === 'title') {
+      if (f.show !== undefined) {
+        item.showTitleSet = f.show === 'hidden' ? '0' : f.show;
+        item.showTitle = item.showTitleSet === '' ? Number(item.globalTitle) === 1 : item.showTitleSet === '1';
+      }
       item.title = f.value;
       card.querySelector('.cs-head strong').textContent = f.value;
       lists.menu.filter((m) => m.fallbackSource === 'article' && m.targetId === item.id).forEach((m) => { m.fallbackH1 = f.value; });

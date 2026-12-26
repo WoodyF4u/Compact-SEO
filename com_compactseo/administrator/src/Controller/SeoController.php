@@ -39,7 +39,7 @@ class SeoController extends BaseController
 
             $result = match ($type) {
                 'menu'    => $model->saveMenuItem($id, $field, $value, ['show' => $input->getString('show', '')]),
-                'article' => $model->saveArticle($id, $field, $value),
+                'article' => $model->saveArticle($id, $field, $value, $input->exists('show') ? ['show' => $input->getString('show', '')] : []),
                 'image'   => $model->saveImageAlt(
                     $id,
                     $input->getCmd('location'),

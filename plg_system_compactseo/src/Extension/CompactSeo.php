@@ -18,7 +18,8 @@ use Joomla\Event\SubscriberInterface;
 
 /**
  * Keeps the Compact SEO sitemap up to date: rebuilds it after content that
- * appears in the sitemap is saved, (un)published or deleted.
+ * appears in the sitemap is saved, (un)published or deleted. On the site it adds the verification
+ * codes and the invisible H1 of pages that have none of their own.
  */
 final class CompactSeo extends CMSPlugin implements SubscriberInterface
 {
@@ -42,7 +43,72 @@ final class CompactSeo extends CMSPlugin implements SubscriberInterface
             'onContentChangeState'   => 'onContentChange',
             'onCategoryChangeState'  => 'onContentChange',
             'onBeforeCompileHead'    => 'onBeforeCompileHead',
+            'onAfterDispatch'        => 'addHiddenHeading',
+            'onAfterRender'          => 'checkHiddenHeading',
         ];
+    }
+
+    /** @var string  The invisible H1 placed on this page. */
+    private string $hiddenHeading = '';
+
+    /**
+     * Invisible H1, when chosen for this page in Compact SEO: before the content, and only when
+     * the content has no H1 of its own.
+     */
+    public function addHiddenHeading(): void
+    {
+        $app = $this->getApplication();
+
+        if (!$app->isClient('site') || $app->getDocument()->getType() !== 'html' || !ComponentHelper::isEnabled('com_compactseo')) {
+            return;
+        }
+
+        try {
+            $document = $app->getDocument();
+            $content  = (string) $document->getBuffer('component');
+
+            if (preg_match('#<h1[\s>]#i', $content)) {
+                return;
+            }
+
+            $text = $app->bootComponent('com_compactseo')->getMVCFactory()
+                ->createModel('Heading', 'Administrator', ['ignore_request' => true])->getText($app);
+
+            if ($text === '') {
+                return;
+            }
+
+            $this->hiddenHeading = '<h1 class="cs-h1-hidden">' . htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . '</h1>';
+
+            // Out of sight, but still read by screen readers (display:none would hide it from them too).
+            $document->getWebAssetManager()->addInlineStyle(
+                '.cs-h1-hidden{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;'
+                . 'border:0!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;clip-path:inset(50%)!important;white-space:nowrap!important}',
+                ['name' => 'plg_system_compactseo.h1']
+            );
+            $document->setBuffer($this->hiddenHeading . $content, ['type' => 'component']);
+        } catch (\Throwable $e) {
+            // Never break a page because of a heading.
+            $this->hiddenHeading = '';
+            Log::add('Compact SEO H1: ' . $e->getMessage(), Log::WARNING, 'compactseo');
+        }
+    }
+
+    /**
+     * The template or a module turns out to print an H1 as well: leave ours out, so there is only one.
+     */
+    public function checkHiddenHeading(): void
+    {
+        if ($this->hiddenHeading === '') {
+            return;
+        }
+
+        $app  = $this->getApplication();
+        $body = (string) $app->getBody();
+
+        if (preg_match_all('#<h1[\s>]#i', $body) > 1) {
+            $app->setBody(str_replace($this->hiddenHeading, '', $body));
+        }
     }
 
     /**

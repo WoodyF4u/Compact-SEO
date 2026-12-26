@@ -30,7 +30,7 @@ class SaveModel extends BaseDatabaseModel
      * @param   int     $id     Menu item id
      * @param   string  $field  page_title | meta_description | alias | h1
      * @param   string  $value  New value
-     * @param   array   $extra  For h1: ['show' => '' | '0' | '1']
+     * @param   array   $extra  For h1: ['show' => '' | '0' | '1' | 'hidden'], hidden = invisible H1
      */
     public function saveMenuItem(int $id, string $field, string $value, array $extra = []): array
     {
@@ -40,6 +40,10 @@ class SaveModel extends BaseDatabaseModel
         /** @var \Joomla\Component\Menus\Administrator\Model\ItemModel $model */
         $model = $app->bootComponent('com_menus')->getMVCFactory()
             ->createModel('Item', 'Administrator', ['ignore_request' => true]);
+
+        // A menu item of the website. Without this Joomla cannot find the settings of the page type
+        // (such as "Show Title") and drops their stored values when saving.
+        $model->setState('item.client_id', 0);
 
         $item = $model->getItem($id);
 
@@ -74,11 +78,23 @@ class SaveModel extends BaseDatabaseModel
                 break;
 
             case 'h1':
-                $show = (string) ($extra['show'] ?? '');
+                $show   = (string) ($extra['show'] ?? '');
+                $hidden = $show === 'hidden';
+                $was    = $this->headingModel()->isHidden('menu', $id);
 
-                $data['params']['show_page_heading'] = \in_array($show, ['', '0', '1'], true) ? $show : '';
+                $data['params']['show_page_heading'] = $hidden ? '0' : (\in_array($show, ['', '0', '1'], true) ? $show : '');
                 $data['params']['page_heading']      = trim($value);
-                break;
+
+                // An invisible H1 replaces the visible article title; switched off, the title follows the general setting again.
+                parse_str((string) parse_url((string) $item->link, PHP_URL_QUERY), $link);
+
+                if (($link['option'] ?? '') === 'com_content' && ($link['view'] ?? '') === 'article' && $hidden !== $was) {
+                    $data['params']['show_title'] = $hidden ? '0' : '';
+                }
+
+                $this->validateAndSave($model, $data, 'com_menus');
+
+                return ['id' => $id, 'ignored' => $this->headingModel()->setHidden('menu', $id, $hidden)];
 
             default:
                 throw new \RuntimeException(Text::_('COM_COMPACTSEO_ERROR_UNKNOWN_FIELD'));
@@ -93,8 +109,9 @@ class SaveModel extends BaseDatabaseModel
      * Save a field of an article.
      *
      * @param   string  $field  page_title | meta_description | alias | title
+     * @param   array   $extra  For title: ['show' => '' | '0' | '1' | 'hidden'], hidden = invisible H1
      */
-    public function saveArticle(int $id, string $field, string $value): array
+    public function saveArticle(int $id, string $field, string $value, array $extra = []): array
     {
         [$model, $data] = $this->loadArticle($id);
 
@@ -117,7 +134,18 @@ class SaveModel extends BaseDatabaseModel
                 }
 
                 $data['title'] = trim($value);
-                break;
+
+                if (!isset($extra['show'])) {
+                    break;
+                }
+
+                $show   = (string) $extra['show'];
+                $hidden = $show === 'hidden';
+
+                $data['attribs']['show_title'] = $hidden ? '0' : (\in_array($show, ['', '0', '1'], true) ? $show : '');
+                $this->validateAndSave($model, $data, 'com_content');
+
+                return ['id' => $id, 'ignored' => $this->headingModel()->setHidden('article', $id, $hidden)];
 
             default:
                 throw new \RuntimeException(Text::_('COM_COMPACTSEO_ERROR_UNKNOWN_FIELD'));
@@ -211,6 +239,12 @@ class SaveModel extends BaseDatabaseModel
      *
      * @return  array  [model, data]
      */
+    private function headingModel(): HeadingModel
+    {
+        return Factory::getApplication()->bootComponent('com_compactseo')->getMVCFactory()
+            ->createModel('Heading', 'Administrator', ['ignore_request' => true]);
+    }
+
     private function loadArticle(int $id): array
     {
         $app = Factory::getApplication();
