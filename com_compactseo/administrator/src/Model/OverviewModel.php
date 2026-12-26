@@ -9,8 +9,8 @@
 namespace CompactSeo\Component\CompactSeo\Administrator\Model;
 
 use CompactSeo\Component\CompactSeo\Administrator\Helper\SeoHelper;
+use CompactSeo\Component\CompactSeo\Administrator\Helper\SystemImages;
 use Joomla\CMS\Component\ComponentHelper;
-use Joomla\CMS\Extension\ExtensionHelper;
 use Joomla\CMS\Factory;
 use Joomla\CMS\MVC\Model\BaseDatabaseModel;
 use Joomla\CMS\Uri\Uri;
@@ -259,6 +259,7 @@ class OverviewModel extends BaseDatabaseModel
         $params = ComponentHelper::getParams('com_compactseo');
         $folder = trim((string) $params->get('image_folder', 'images'), '/');
         $files  = [];
+        $system = new SystemImages($this->getDatabase(), $params, $folder);
 
         // 1. Files on disk.
         $base = JPATH_ROOT . '/' . $folder;
@@ -274,17 +275,19 @@ class OverviewModel extends BaseDatabaseModel
             );
 
             $count = 0;
+            $total = 0;
 
             foreach ($iterator as $file) {
                 if (!$file->isFile() || !\in_array(strtolower($file->getExtension()), self::IMAGE_EXTENSIONS, true)) {
                     continue;
                 }
 
-                if (++$count > self::MAX_FILES) {
+                $relative = $folder . '/' . str_replace('\\', '/', substr($file->getPathname(), \strlen($base) + 1));
+
+                // Files of extensions do not use up the room for the images of the site itself.
+                if (++$total > self::MAX_FILES * 4 || ($system->owner(substr($relative, \strlen($folder) + 1)) === '' && ++$count > self::MAX_FILES)) {
                     break;
                 }
-
-                $relative = $folder . '/' . str_replace('\\', '/', substr($file->getPathname(), \strlen($base) + 1));
 
                 $files[$relative] = $this->describeFile($relative);
             }
@@ -344,142 +347,18 @@ class OverviewModel extends BaseDatabaseModel
             }
         }
 
-        // 3. System images: files of extensions (e.g. Community Builder) and Joomla's own sample
-        //    files that no article uses. They are marked, and hidden unless the user shows them.
-        $systemFolders = $this->systemFolders($params);
+        // 3. Files of Joomla, extensions and templates, and copies that are made automatically: marked,
+        //    and hidden unless the user shows them.
+        $system->mark($files);
 
-        //    "owner": the file belongs to an extension or to Joomla, also when an article uses it.
-        //    Its name must stay as it is; "system" is only set when no article uses it (then hidden).
-        foreach ($files as $path => &$file) {
-            $file['system'] = '';
-            $file['owner']  = '';
-
-            if (!$file['local'] || !str_starts_with($path, $folder . '/')) {
-                continue;
-            }
-
-            $inside = substr($path, \strlen($folder) + 1);
-
-            if (\in_array($inside, self::JOOMLA_FILES, true)) {
-                $file['owner'] = 'Joomla';
-            } else {
-                foreach ($systemFolders as $sub => $label) {
-                    if (str_starts_with(strtolower($inside), strtolower($sub) . '/')) {
-                        $file['owner'] = $label;
-                        break;
-                    }
-                }
-            }
-
-            if ($file['owner'] !== '' && empty($file['usages'])) {
-                $file['system'] = $file['owner'];
-            }
+        foreach ($files as &$file) {
+            unset($file['mtime']);
         }
         unset($file);
 
         ksort($files, SORT_NATURAL | SORT_FLAG_CASE);
 
         return array_values($files);
-    }
-
-    /** Files Joomla itself puts in the image folder (sample images). */
-    private const JOOMLA_FILES = [
-        'joomla_black.png', 'powered_by.png', 'banners/osmbanner1.png', 'banners/osmbanner2.png', 'banners/white.png',
-        'headers/blue-flower.jpg', 'headers/maple.jpg', 'headers/raindrops.jpg', 'headers/walden-pond.jpg', 'headers/windows.jpg',
-    ];
-
-    /** Names shown for well-known extension folders. */
-    private const FOLDER_LABELS = [
-        'comprofiler' => 'Community Builder', 'kunena' => 'Kunena', 'easysocial' => 'EasySocial',
-        'sampledata' => 'Joomla', 'smilies' => 'Smileys', 'jdownloads' => 'jDownloads',
-    ];
-
-    /**
-     * Folders (inside the image folder) that hold system images, from the options: one per line.
-     */
-    private function systemFolders($params): array
-    {
-        $raw     = (string) $params->get('system_folders', implode("\n", array_keys(self::FOLDER_LABELS)));
-        $folders = [];
-
-        foreach (preg_split('#[\r\n,]+#', $raw) ?: [] as $line) {
-            $line = trim(str_replace('\\', '/', $line), " /\t");
-
-            if ($line === '' || str_contains($line, '..')) {
-                continue;
-            }
-
-            $folders[$line] = self::FOLDER_LABELS[strtolower($line)] ?? $line;
-        }
-
-        // Folders named after an installed extension (as Compact Media Cleaner does):
-        // e.g. images/icagenda for iCagenda. Joomla's own extensions are skipped, so
-        // images/banners (your banners) is not taken for a system folder.
-        foreach ($this->extensionFolders($params) as $sub => $label) {
-            $folders[$sub] ??= $label;
-        }
-
-        return $folders;
-    }
-
-    /**
-     * Top-level subfolders of the image folder whose name matches an installed, non-core extension.
-     */
-    private function extensionFolders($params): array
-    {
-        $folder = trim((string) $params->get('image_folder', 'images'), '/');
-        $base   = JPATH_ROOT . '/' . $folder;
-
-        if ($folder === '' || !is_dir($base) || !(int) $params->get('system_detect', 1)) {
-            return [];
-        }
-
-        $subs = [];
-
-        foreach (new \DirectoryIterator($base) as $dir) {
-            if ($dir->isDir() && !$dir->isDot()) {
-                $subs[$this->plainName($dir->getFilename())] = $dir->getFilename();
-            }
-        }
-
-        if (!$subs) {
-            return [];
-        }
-
-        $db   = $this->getDatabase();
-        $rows = $db->setQuery(
-            $db->getQuery(true)
-                ->select($db->quoteName(['name', 'type', 'element', 'folder', 'client_id']))
-                ->from($db->quoteName('#__extensions'))
-                ->whereIn($db->quoteName('type'), ['component', 'module', 'plugin', 'library', 'package', 'file', 'template'], ParameterType::STRING)
-        )->loadObjectList();
-
-        $found = [];
-
-        foreach ($rows as $row) {
-            if (ExtensionHelper::checkIfCoreExtension($row->type, $row->element, (int) $row->client_id, (string) $row->folder)) {
-                continue;
-            }
-
-            $element = preg_replace('#^(com_|mod_|plg_|pkg_|lib_|tpl_|files_)#', '', strtolower((string) $row->element));
-            $names   = [$this->plainName($element), $this->plainName((string) $row->name)];
-
-            foreach (array_filter($names, fn ($n) => \strlen($n) >= 3) as $name) {
-                if (isset($subs[$name])) {
-                    $label = str_contains((string) $row->name, '_') && strtoupper((string) $row->name) === (string) $row->name
-                        ? $subs[$name] : (string) $row->name;
-                    $found[$subs[$name]] ??= $label;
-                }
-            }
-        }
-
-        return $found;
-    }
-
-    /** Lower case letters and digits only: "iCagenda" and "com_icagenda" both give "icagenda". */
-    private function plainName(string $name): string
-    {
-        return preg_replace('#[^a-z0-9]#', '', strtolower($name)) ?? '';
     }
 
     /**
@@ -496,6 +375,7 @@ class OverviewModel extends BaseDatabaseModel
             'url'    => $local ? Uri::root() . implode('/', array_map('rawurlencode', explode('/', $path))) : $path,
             'local'  => $local,
             'exists' => false,
+            'mtime'  => 0,
             'size'   => null,
             'width'  => null,
             'height' => null,
@@ -505,6 +385,7 @@ class OverviewModel extends BaseDatabaseModel
         if ($local && is_file($full)) {
             $info['exists'] = true;
             $info['size']   = filesize($full);
+            $info['mtime']  = (int) @filemtime($full);
 
             if (strtolower(pathinfo($full, PATHINFO_EXTENSION)) !== 'svg') {
                 $dim = @getimagesize($full);

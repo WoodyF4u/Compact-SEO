@@ -1127,13 +1127,13 @@
           </div>
           <div class="ms-auto cs-actions">
             <div class="cs-file-actions">
-              ${img.local && img.exists && !img.owner && opts.sitemap.canAdmin ? renameButton(img) : ''}
+              ${img.local && img.exists && !img.owner && !img.system && opts.sitemap.canAdmin ? renameButton(img) : ''}
               <span class="cs-file-ignore"></span>
             </div>
             ${img.usages.length === 1 ? usageButtons(img.usages[0]) : ''}
           </div>
         </div>
-        ${img.local && img.exists && !img.owner && opts.sitemap.canAdmin ? `<div class="cs-rename-panel">${renameForm(img)}</div>` : ''}
+        ${img.local && img.exists && !img.owner && !img.system && opts.sitemap.canAdmin ? `<div class="cs-rename-panel">${renameForm(img)}</div>` : ''}
         ${usages ? `<div class="card-body">${usages}</div>` : ''}
       </div>`;
   }
