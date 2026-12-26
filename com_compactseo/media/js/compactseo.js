@@ -165,6 +165,30 @@
     return (item.menuItemId && lists.menu.find((m) => m.id === item.menuItemId && Number(m.published) === 1)) || null;
   }
 
+  /**
+   * The old invisible H1 of an overview page (a blog, for example) is no longer used: the page has one H1
+   * of its own now, e.g. placed in an article with the button. Our plugin then leaves the old one out.
+   * Not for a single article: there the choice also decides whether the article title is visible.
+   */
+  function oldH1Done(item) {
+    if (!item || !isHiddenH1('menu', item) || (item.component === 'com_content' && item.view === 'article')) return '';
+    const r = pageResults[pageKey('menu', item)];
+    if (!r || r.skip || r.n !== 1 || !r.h[0]) return '';
+    // Results from before 0.1.21 do not say whose H1 it is: then only a different text is certain.
+    const old = item.pageHeading || item.articleTitle || item.pageTitle || item.title;
+    const other = r.c === undefined ? norm(r.h[0]) !== norm(old) : !r.c;
+    return other ? r.h[0] : '';
+  }
+
+  /** "Remove old choice": heading of the menu item on Hide, without the old text. */
+  function removeOldH1(btn) {
+    const line = btn.closest('.cs-line');
+    btn.disabled = true;
+    line.querySelector('.cs-show').value = '0';
+    line.querySelector('.cs-value').value = '';
+    saveLine(line);
+  }
+
   function menuH1(item, show, heading) {
     if (show === 'hidden') {
       return { text: heading || item.articleTitle || item.pageTitle || item.title, extra: [issue('warn', T('H1_INVISIBLE_OLD'))], from: 'hidden' };
@@ -294,6 +318,8 @@
         h: h1.slice(0, 5).map(text),
         // Out of sight for visitors: ours, or a class of the template for screen readers.
         v: !!h1[0] && !!h1[0].closest('.cs-h1-hidden, .visually-hidden, .sr-only, .screen-reader-text, .uk-hidden-visually'),
+        // Placed by our own system plugin (the old choice in Compact SEO), not by the text, a module or the template.
+        c: !!h1[0] && !!h1[0].closest('.cs-h1-hidden'),
         o: heads.filter((el) => el.tagName !== 'H1').slice(0, 6).map((el) => [el.tagName, text(el)]),
       };
     } catch (e) {
@@ -363,7 +389,10 @@
   function autoCheckPages() {
     const old = Date.now() - PAGE_WEEK;
     const signs = pageSigns();
-    const keys = [...new Set(PUB_TABS.flatMap(allPageKeys))].filter((k) => !pageResults[k] || pageResults[k].t < old || pageResults[k].s !== signs[k]);
+    // An old invisible H1, and a result from before 0.1.21 that does not say whose H1 is on the page.
+    const unsure = new Set(lists.menu.filter((it) => isHiddenH1('menu', it)).map((it) => pageKey('menu', it))
+      .filter((k) => k && pageResults[k] && !pageResults[k].skip && pageResults[k].c === undefined));
+    const keys = [...new Set(PUB_TABS.flatMap(allPageKeys))].filter((k) => !pageResults[k] || pageResults[k].t < old || pageResults[k].s !== signs[k] || unsure.has(k));
     queuePages(keys.slice(0, PAGE_AUTO_MAX));
   }
 
@@ -1170,6 +1199,7 @@
     const input = line.querySelector('.cs-value');
     const value = input.value.trim();
     let res;
+    let oldDone = false;
 
     if (tab === 'images') {
       const img = lists.images[Number(card.dataset.id)];
@@ -1223,7 +1253,19 @@
         else input.placeholder = it.pageTitle || it.title;
         res = h1Check(h.text, h.extra);
         res.count = len(h.text);
-        if (!line.classList.contains('cs-dirty')) res.issues = pageH1Issues(tab, it, res.issues, h.text, h.from !== 'unknown' && h.from !== 'none', h.from === 'hidden');
+        if (!line.classList.contains('cs-dirty')) {
+          const done = h.from === 'hidden' ? oldH1Done(it) : '';
+          // An overview may well have another H1 than the category title: one good H1 is enough.
+          const page = pageResults[pageKey(tab, it)];
+          const free = h.from === 'category' && page && page.n === 1 && !!page.h[0];
+          if (done) {
+            res = { ...h1Check(done), count: len(done) };
+            res.issues.push(issue('warn', T('H1_OLD_DONE', done)));
+            oldDone = true;
+          } else {
+            res.issues = pageH1Issues(tab, it, res.issues, h.text, h.from !== 'unknown' && h.from !== 'none' && !free, h.from === 'hidden');
+          }
+        }
       }
     }
 
@@ -1260,7 +1302,8 @@
       + (exempt ? `<span class="cs-issue cs-info"><strong>${esc(T(exempt === 'noindex' ? 'EXEMPT_NOINDEX' : 'EXEMPT_SITEMAP'))}</strong></span>`
         : isIgnored ? `<span class="cs-issue cs-info"><strong>${esc(T('IGNORED'))}</strong></span>${ignoreButton(key, false)}`
         : `${textNote ? `<button type="button" class="btn btn-sm btn-outline-secondary cs-text-ok" title="${esc(T('TEXT_OK_TIP'))}">${esc(T('TEXT_OK'))}</button>` : ''}${
-          (level === 'warn' || level === 'error') && !line.dataset.serverError && !onlyText ? ignoreButton(key, true) : ''}`);
+          oldDone ? `<button type="button" class="btn btn-sm btn-outline-secondary cs-old-h1" title="${esc(T('H1_OLD_REMOVE_TIP'))}">${esc(T('H1_OLD_REMOVE'))}</button>` : ''}${
+          (level === 'warn' || level === 'error') && !line.dataset.serverError && !onlyText && !oldDone ? ignoreButton(key, true) : ''}`);
 
     return shown;
   }
@@ -2720,6 +2763,9 @@
 
       const recheck = ev.target.closest('.cs-pagecheck-go');
       if (recheck) { queuePages(allPageKeys(recheck.dataset.tab)); return; }
+
+      const oldH1 = ev.target.closest('.cs-old-h1');
+      if (oldH1) removeOldH1(oldH1);
 
       const textOk = ev.target.closest('.cs-text-ok');
       if (textOk) acceptText(textOk);
