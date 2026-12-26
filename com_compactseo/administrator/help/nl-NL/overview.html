@@ -57,13 +57,19 @@
 <p id="meta-text"><strong>&lt;meta&gt;-tags in de artikeltekst:</strong> is een tekst met een compleet HTML-document meegeplakt, dan kunnen er <code>&lt;meta&gt;</code>-tags in staan, soms met een tweede meta-omschrijving. Op het tabblad Artikelen staat dan een melding bij de meta-omschrijving. Verwijder de tags in de broncode van het artikel.</p>
 
 <h2 id="h1-hidden">Onzichtbare H1</h2>
-<p>Wilt u dat een pagina meteen met de tekst begint, zonder zichtbare titel erboven? Kies dan bij de H1 voor <em>Onzichtbare H1</em> in plaats van <em>Negeren</em>. De pagina krijgt dan wel een H1, maar bezoekers zien hem niet.</p>
+<p>Wilt u dat een pagina meteen met de tekst begint, zonder zichtbare titel erboven? Zet dan een onzichtbare H1 in het artikel:</p>
+<ol>
+<li>Open het artikel in Joomla en klik onder de tekst op de knop <em>Onzichtbare H1</em>. In sommige editors staat die knop in het menu <em>CMS-inhoud</em>.</li>
+<li>De artikeltitel is al ingevuld. Pas de tekst aan als dat nodig is en klik op <em>Toevoegen</em>.</li>
+<li>Sla het artikel op.</li>
+</ol>
+<p>Met dezelfde knop kunt u de kop later wijzigen of verwijderen. De kop staat gewoon in de artikeltekst en blijft dus ook werken zonder Compact SEO.</p>
 <ul>
-<li><strong>Waarom niet gewoon weglaten?</strong> Blinden en slechtzienden gebruiken een schermlezer en springen vaak van kop naar kop. De H1 vertelt hun meteen waar de pagina over gaat. Ook zoekmachines gebruiken koppen om de opbouw en het onderwerp van een pagina te begrijpen. Verplicht is een H1 niet, en een onzichtbare H1 geeft geen garantie op een hogere plaats.</li>
-<li><strong>Waar kiest u dit?</strong> Bij een menu-item in de keuzelijst voor de H1. Is het een artikelpagina, dan wordt de zichtbare artikeltitel daar uitgezet. Bij een artikel zonder eigen menu-item kiest u het op het tabblad Artikelen; heeft het wel een eigen menu-item, dan regelt u het daar.</li>
-<li><strong>Welke tekst?</strong> Bij een menu-item de paginakop die u invult; is die leeg, dan de artikeltitel, de paginatitel of de menutitel. Bij een artikel de artikeltitel. Beschrijf gewoon waar de pagina over gaat: een onzichtbare kop vol zoekwoorden is misleidend en kan juist nadelig zijn.</li>
-<li><strong>Nooit dubbel:</strong> staat er al een H1 op de pagina, in de tekst of in het template, dan wordt de onzichtbare H1 niet geplaatst.</li>
-<li><strong>Plugin:</strong> de plugin <em>Systeem - Compact SEO</em> zet de kop op de pagina en moet dus aanstaan. Een zichtbare titel blijft de beste keuze als die bij het ontwerp past.</li>
+<li><strong>Waarom niet gewoon weglaten?</strong> Blinden en slechtzienden gebruiken een schermlezer en springen vaak van kop naar kop. De H1 vertelt hun meteen waar de pagina over gaat. Ook zoekmachines gebruiken koppen om een pagina te begrijpen. Verplicht is een H1 niet, en hij geeft geen garantie op een hogere plaats.</li>
+<li><strong>Artikeltitel:</strong> de knop kan meteen <em>Titel tonen</em> van het artikel op <em>Nee</em> zetten. Heeft het artikel een eigen menu-item, dan bepaalt dat menu-item of de titel zichtbaar is: zet <em>Titel tonen</em> dan daar uit.</li>
+<li><strong>Overzichtspagina's:</strong> een blog of een pagina met uitgelichte artikelen heeft geen eigen artikeltekst. Gebruik daar de paginakop van het menu-item.</li>
+<li><strong>Templates:</strong> de kop wordt verborgen met een opmaakklasse van Bootstrap (<code>visually-hidden</code>), die bij Joomla hoort. Templates zonder Bootstrap kennen die klasse soms niet; controleer daar na het opslaan of de kop echt onzichtbaar is.</li>
+<li><strong>Eerder gekozen in Compact SEO 0.1.18?</strong> Die onzichtbare H1 blijft werken tot u hem met de knop in het artikel zet.</li>
 </ul>
 
 <h2 id="images">Afbeeldingen</h2>

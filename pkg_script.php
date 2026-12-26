@@ -20,6 +20,9 @@ return new class () implements InstallerScriptInterface {
     /** Was the dashboard notification plugin already installed before this install/update? */
     private bool $hadQuickicon = true;
 
+    /** Was the editor button already installed before this install/update? */
+    private bool $hadButton = true;
+
     public function install(InstallerAdapter $adapter): bool
     {
         return true;
@@ -44,14 +47,8 @@ return new class () implements InstallerScriptInterface {
         }
 
         if ($type !== 'uninstall') {
-            $db    = Factory::getContainer()->get(DatabaseInterface::class);
-            $query = $db->getQuery(true)
-                ->select('COUNT(*)')
-                ->from($db->quoteName('#__extensions'))
-                ->where($db->quoteName('type') . ' = ' . $db->quote('plugin'))
-                ->where($db->quoteName('folder') . ' = ' . $db->quote('quickicon'))
-                ->where($db->quoteName('element') . ' = ' . $db->quote('compactseo'));
-            $this->hadQuickicon = (int) $db->setQuery($query)->loadResult() > 0;
+            $this->hadQuickicon = $this->pluginExists('quickicon');
+            $this->hadButton    = $this->pluginExists('editors-xtd');
         }
 
         return true;
@@ -78,15 +75,39 @@ return new class () implements InstallerScriptInterface {
 
         // The dashboard notification (0.1.12) is new: switch it on the first time it arrives, also with an update.
         if (!$this->hadQuickicon) {
-            $query = $db->getQuery(true)
-                ->update($db->quoteName('#__extensions'))
-                ->set($db->quoteName('enabled') . ' = 1')
-                ->where($db->quoteName('type') . ' = ' . $db->quote('plugin'))
-                ->where($db->quoteName('folder') . ' = ' . $db->quote('quickicon'))
-                ->where($db->quoteName('element') . ' = ' . $db->quote('compactseo'));
-            $db->setQuery($query)->execute();
+            $this->enablePlugin('quickicon');
+        }
+
+        // The same for the button "Invisible H1" below the article text (0.1.19).
+        if (!$this->hadButton) {
+            $this->enablePlugin('editors-xtd');
         }
 
         return true;
+    }
+
+    private function pluginExists(string $folder): bool
+    {
+        $db    = Factory::getContainer()->get(DatabaseInterface::class);
+        $query = $db->getQuery(true)
+            ->select('COUNT(*)')
+            ->from($db->quoteName('#__extensions'))
+            ->where($db->quoteName('type') . ' = ' . $db->quote('plugin'))
+            ->where($db->quoteName('folder') . ' = ' . $db->quote($folder))
+            ->where($db->quoteName('element') . ' = ' . $db->quote('compactseo'));
+
+        return (int) $db->setQuery($query)->loadResult() > 0;
+    }
+
+    private function enablePlugin(string $folder): void
+    {
+        $db    = Factory::getContainer()->get(DatabaseInterface::class);
+        $query = $db->getQuery(true)
+            ->update($db->quoteName('#__extensions'))
+            ->set($db->quoteName('enabled') . ' = 1')
+            ->where($db->quoteName('type') . ' = ' . $db->quote('plugin'))
+            ->where($db->quoteName('folder') . ' = ' . $db->quote($folder))
+            ->where($db->quoteName('element') . ' = ' . $db->quote('compactseo'));
+        $db->setQuery($query)->execute();
     }
 };

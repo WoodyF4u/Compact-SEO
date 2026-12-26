@@ -154,6 +154,9 @@
   /** Is the invisible H1 chosen? (Switching the heading or title on in Joomla itself ends that.) */
   function isHiddenH1(tab, item) {
     if (!item) return false;
+    // Moved into the article text (button below the editor): nothing is left of the old way.
+    const article = tab === 'menu' ? (item.component === 'com_content' && item.view === 'article' && lists.articles.find((a) => a.id === item.targetId)) : item;
+    if (article && article.h1InText) return false;
     return ignored.has(`${tab === 'menu' ? 'menu' : 'article'}|${item.id}|h1hidden`) && (tab === 'menu' ? item.showHeading : item.showTitleSet) === '0';
   }
 
@@ -164,7 +167,7 @@
 
   function menuH1(item, show, heading) {
     if (show === 'hidden') {
-      return { text: heading || item.articleTitle || item.pageTitle || item.title, extra: [issue('info', T('H1_INVISIBLE_WHY'))], from: 'hidden' };
+      return { text: heading || item.articleTitle || item.pageTitle || item.title, extra: [issue('warn', T('H1_INVISIBLE_OLD'))], from: 'hidden' };
     }
     const on = show === '' ? Number(item.globalHeading) === 1 : show === '1';
 
@@ -315,7 +318,7 @@
     pageBusy.add(key);
     const result = await readPage(key);
     pageBusy.delete(key);
-    pageResults[key] = { t: Date.now(), ...result };
+    pageResults[key] = { t: Date.now(), s: pageSigns()[key], ...result };
     pageDone += 1;
     storePages();
     PUB_TABS.forEach((tab) => {
@@ -339,10 +342,28 @@
 
   const allPageKeys = (tab) => [...new Set(lists[tab].map((it) => pageKey(tab, it)).filter(Boolean))];
 
-  /** Pages without a result, or with one older than a week, are checked in the background. */
+  /** What Joomla says about the H1 of each page. Changed since the check (in the article itself, say)? Then check again. */
+  function pageSigns() {
+    const signs = {};
+    const articles = new Map(lists.articles.map((a) => [a.id, a]));
+    PUB_TABS.forEach((tab) => lists[tab].forEach((it) => {
+      const key = pageKey(tab, it);
+      if (!key) return;
+      const article = tab === 'menu' && it.component === 'com_content' && it.view === 'article' ? articles.get(it.targetId) : null;
+      const parts = [it, article].filter(Boolean).map((x) => [x.title, x.pageTitle, x.showHeading, x.pageHeading, x.showTitle, x.showTitleSet, x.textH1, x.h1InText]);
+      const text = JSON.stringify(parts);
+      let hash = 0;
+      for (let i = 0; i < text.length; i += 1) hash = (hash * 31 + text.charCodeAt(i)) | 0;
+      signs[key] = `${signs[key] || ''}${tab[0]}${hash}`;
+    }));
+    return signs;
+  }
+
+  /** Pages without a result, changed since, or checked more than a week ago, are checked in the background. */
   function autoCheckPages() {
     const old = Date.now() - PAGE_WEEK;
-    const keys = [...new Set(PUB_TABS.flatMap(allPageKeys))].filter((k) => !pageResults[k] || pageResults[k].t < old);
+    const signs = pageSigns();
+    const keys = [...new Set(PUB_TABS.flatMap(allPageKeys))].filter((k) => !pageResults[k] || pageResults[k].t < old || pageResults[k].s !== signs[k]);
     queuePages(keys.slice(0, PAGE_AUTO_MAX));
   }
 
@@ -887,7 +908,7 @@
         <option value="" ${item.showHeading === '' ? 'selected' : ''}>${esc(T('SHOW_GLOBAL', Number(item.globalHeading) === 1 ? T('SHOW') : T('HIDE')))}</option>
         <option value="1" ${item.showHeading === '1' ? 'selected' : ''}>${esc(T('SHOW'))}</option>
         <option value="0" ${item.showHeading === '0' && !invisible ? 'selected' : ''}>${esc(T('HIDE'))}</option>
-        <option value="hidden" ${invisible ? 'selected' : ''}>${esc(T('INVISIBLE'))}</option>
+        ${invisible ? `<option value="hidden" selected>${esc(T('INVISIBLE'))}</option>` : ''}
       </select> ${helpLink('h1-hidden')}`;
 
     return `
@@ -921,7 +942,7 @@
     return `
       <select class="form-select form-select-sm cs-show" aria-label="${esc(tip)}" title="${esc(tip)}" ${own ? 'disabled' : ''}>
         ${own ? option('', T('VIA_MENU', own.id)) : `${option('', T('SHOW_GLOBAL', Number(item.globalTitle) === 1 ? T('SHOW') : T('HIDE')))}
-        ${option('1', T('SHOW'))}${option('0', T('HIDE'))}${option('hidden', T('INVISIBLE'))}`}
+        ${option('1', T('SHOW'))}${option('0', T('HIDE'))}${now === 'hidden' ? option('hidden', T('INVISIBLE')) : ''}`}
       </select> ${helpLink('h1-hidden')}`;
   }
 
@@ -1177,10 +1198,9 @@
         let expected;
         if (invisible) {
           expected = menu ? menuH1(menu, 'hidden', menu.pageHeading).text : value;
-          res = h1Check(expected, [issue('info', T('H1_INVISIBLE_WHY'))]);
+          res = h1Check(expected, [issue('warn', T('H1_INVISIBLE_OLD'))]);
           if (!value) res.issues.unshift(issue('error', T('EMPTY')));
           if (menu && menu.pageHeading) res.issues.push(issue('info', T('H1_INVISIBLE_MENU', menu.id, expected)));
-          if (it.h1InText) res.issues.push(issue('warn', T('H1_INVISIBLE_TEXT')));
         } else {
           expected = headed ? menuH1(headed, headed.showHeading, headed.pageHeading).text : inText ? it.textH1 : value;
           res = inText ? articleTextH1Check(now, value) : h1Check(value, articleH1Extra(now));

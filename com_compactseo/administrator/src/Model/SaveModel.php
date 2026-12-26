@@ -8,6 +8,7 @@
 
 namespace CompactSeo\Component\CompactSeo\Administrator\Model;
 
+use CompactSeo\Component\CompactSeo\Administrator\Helper\SaveGuard;
 use CompactSeo\Component\CompactSeo\Administrator\Helper\SeoHelper;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Form\Form;
@@ -92,7 +93,7 @@ class SaveModel extends BaseDatabaseModel
                     $data['params']['show_title'] = $hidden ? '0' : '';
                 }
 
-                $this->validateAndSave($model, $data, 'com_menus');
+                $this->validateAndSave($model, $data, 'com_menus', '#__menu', $id, ['params.show_page_heading', 'params.page_heading', 'params.show_title']);
 
                 return ['id' => $id, 'ignored' => $this->headingModel()->setHidden('menu', $id, $hidden)];
 
@@ -100,7 +101,7 @@ class SaveModel extends BaseDatabaseModel
                 throw new \RuntimeException(Text::_('COM_COMPACTSEO_ERROR_UNKNOWN_FIELD'));
         }
 
-        $this->validateAndSave($model, $data, 'com_menus');
+        $this->validateAndSave($model, $data, 'com_menus', '#__menu', $id, ['page_title' => ['params.page_title'], 'meta_description' => ['params.menu-meta_description'], 'alias' => ['alias', 'path']][$field] ?? []);
 
         return ['id' => $id];
     }
@@ -143,7 +144,7 @@ class SaveModel extends BaseDatabaseModel
                 $hidden = $show === 'hidden';
 
                 $data['attribs']['show_title'] = $hidden ? '0' : (\in_array($show, ['', '0', '1'], true) ? $show : '');
-                $this->validateAndSave($model, $data, 'com_content');
+                $this->validateAndSave($model, $data, 'com_content', '#__content', $id, ['title', 'attribs.show_title']);
 
                 return ['id' => $id, 'ignored' => $this->headingModel()->setHidden('article', $id, $hidden)];
 
@@ -151,7 +152,7 @@ class SaveModel extends BaseDatabaseModel
                 throw new \RuntimeException(Text::_('COM_COMPACTSEO_ERROR_UNKNOWN_FIELD'));
         }
 
-        $this->validateAndSave($model, $data, 'com_content');
+        $this->validateAndSave($model, $data, 'com_content', '#__content', $id, ['page_title' => ['attribs.article_page_title'], 'meta_description' => ['metadesc'], 'alias' => ['alias'], 'title' => ['title']][$field] ?? []);
 
         return ['id' => $id];
     }
@@ -229,7 +230,7 @@ class SaveModel extends BaseDatabaseModel
             throw new \RuntimeException(Text::_('COM_COMPACTSEO_ERROR_UNKNOWN_FIELD'));
         }
 
-        $this->validateAndSave($model, $data, 'com_content');
+        $this->validateAndSave($model, $data, 'com_content', '#__content', $id, ['introtext', 'fulltext', 'images']);
 
         return ['id' => $id];
     }
@@ -296,7 +297,7 @@ class SaveModel extends BaseDatabaseModel
     /**
      * Run the same form validation as the normal edit screen, then save.
      */
-    private function validateAndSave(AdminModel $model, array $data, string $component): void
+    private function validateAndSave(AdminModel $model, array $data, string $component, string $table, int $id, array $allowed): void
     {
         // The model loads its form from JPATH_COMPONENT, which is Compact SEO here: add the real paths.
         Form::addFormPath(JPATH_ADMINISTRATOR . '/components/' . $component . '/forms');
@@ -335,8 +336,17 @@ class SaveModel extends BaseDatabaseModel
             $valid = $this->setPath($valid, $path, $value);
         }
 
-        if (!$model->save($valid)) {
+        // Joomla always saves the whole item. Make sure that only the chosen field really changed.
+        $guard  = new SaveGuard($this->getDatabase(), $table, $id);
+        $saved  = $model->save($valid);
+        $undone = $guard->restore($allowed);
+
+        if (!$saved) {
             throw new \RuntimeException($model->getError() ?: Text::_('JERROR_AN_ERROR_HAS_OCCURRED'));
+        }
+
+        if ($undone) {
+            throw new \RuntimeException(Text::sprintf('COM_COMPACTSEO_ERROR_OTHER_CHANGES', implode(', ', $undone)));
         }
     }
 

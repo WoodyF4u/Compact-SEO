@@ -6,7 +6,7 @@
 	<creationDate>2026-12-15</creationDate>
 	<copyright>(C) 2026 Wouter (Woody F4u)</copyright>
 	<license>GNU General Public License version 2 or later</license>
-	<version>0.1.18</version>
+	<version>0.1.19</version>
 	<description>Compact SEO: overzicht en bewerken van paginatitel, meta-omschrijving, alias en H1, controle van afbeeldingen en een automatisch bijgewerkte XML-sitemap.</description>
 	<scriptfile>pkg_script.php</scriptfile>
 	<blockChildUninstall>true</blockChildUninstall>
@@ -17,6 +17,7 @@
 		<file type="component" id="com_compactseo">com_compactseo.zip</file>
 		<file type="plugin" id="compactseo" group="system">plg_system_compactseo.zip</file>
 		<file type="plugin" id="compactseo" group="task">plg_task_compactseo.zip</file>
+		<file type="plugin" id="compactseo" group="editors-xtd">plg_editors-xtd_compactseo.zip</file>
 		<file type="plugin" id="compactseo" group="quickicon">plg_quickicon_compactseo.zip</file>
 	</files>
 </extension>

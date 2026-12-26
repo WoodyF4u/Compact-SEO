@@ -57,13 +57,19 @@
 <p id="meta-text"><strong>&lt;meta&gt; tags in the article text:</strong> when a text was pasted along with a complete HTML document, it can contain <code>&lt;meta&gt;</code> tags, sometimes with a second meta description. The Articles tab then shows a message at the meta description. Remove the tags in the source code of the article.</p>
 
 <h2 id="h1-hidden">Invisible H1</h2>
-<p>Should a page start with its text straight away, without a visible title above it? Then choose <em>Invisible H1</em> at the H1 instead of <em>Ignore</em>. The page does get an H1, but visitors do not see it.</p>
+<p>Should a page start with its text straight away, without a visible title above it? Then put an invisible H1 in the article:</p>
+<ol>
+<li>Open the article in Joomla and click the <em>Invisible H1</em> button below the text. In some editors it is in the <em>CMS Content</em> menu.</li>
+<li>The article title is filled in already. Change the text if needed and click <em>Add</em>.</li>
+<li>Save the article.</li>
+</ol>
+<p>Use the same button to change or remove the heading later. The heading is simply part of the article text, so it keeps working without Compact SEO.</p>
 <ul>
-<li><strong>Why not simply leave it out?</strong> People who are blind or partially sighted use a screen reader and often jump from heading to heading. The H1 tells them straight away what the page is about. Search engines use headings as well, to understand the structure and subject of a page. An H1 is not required, and an invisible H1 does not guarantee a higher position.</li>
-<li><strong>Where do you choose this?</strong> For a menu item, in the list at the H1. If it is an article page, the visible article title is switched off there. For an article without its own menu item, on the Articles tab; if it has its own menu item, choose it there.</li>
-<li><strong>Which text?</strong> For a menu item the page heading you fill in; if that is empty, the article title, the page title or the menu title. For an article the article title. Simply describe what the page is about: an invisible heading stuffed with keywords is misleading and can work against you.</li>
-<li><strong>Never double:</strong> if the page already has an H1, in the text or in the template, the invisible H1 is not added.</li>
-<li><strong>Plugin:</strong> the plugin <em>System - Compact SEO</em> puts the heading on the page, so it has to be enabled. A visible title remains the best choice when it suits the design.</li>
+<li><strong>Why not simply leave it out?</strong> People who are blind or partially sighted use a screen reader and often jump from heading to heading. The H1 tells them straight away what the page is about. Search engines use headings as well to understand a page. An H1 is not required, and it does not guarantee a higher position.</li>
+<li><strong>Article title:</strong> the button can set <em>Show Title</em> of the article to <em>No</em> at the same time. If the article has its own menu item, that menu item decides whether the title is visible: switch <em>Show Title</em> off there.</li>
+<li><strong>Overview pages:</strong> a blog or a page with featured articles has no article text of its own. Use the page heading of the menu item there.</li>
+<li><strong>Templates:</strong> the heading is hidden with a Bootstrap class (<code>visually-hidden</code>) that comes with Joomla. Templates without Bootstrap may not know it; check after saving that the heading really is invisible.</li>
+<li><strong>Chosen earlier in Compact SEO 0.1.18?</strong> That invisible H1 keeps working until you put it in the article with the button.</li>
 </ul>
 
 <h2 id="images">Images</h2>

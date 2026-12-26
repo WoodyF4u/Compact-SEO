@@ -2,7 +2,7 @@
 
 Compact SEO shows the SEO basics of a Joomla site on one screen, and lets you fix them there. You do not need to open each item separately.
 
-- **Menu items and articles:** page title, meta description, alias and H1 sit one under another for each item. Each field has a character counter, a status, an AI suggestion (Google Gemini, optional) and a save button. The H1 is also checked on the published page itself, because some templates print the article title as H2, and `<meta>` tags pasted into an article text are reported. A page that should start with its text can get an invisible H1, for screen readers and search engines.
+- **Menu items and articles:** page title, meta description, alias and H1 sit one under another for each item. Each field has a character counter, a status, an AI suggestion (Google Gemini, optional) and a save button. The H1 is also checked on the published page itself, because some templates print the article title as H2, and `<meta>` tags pasted into an article text are reported. A page that should start with its text can get an invisible H1 for screen readers and search engines, with a button below the article text.
 - **Images:** checks the alt text, file name, file size and dimensions. Renaming a file also updates every reference to it and adds a 301 redirect in `.htaccess`, including Akeeba Admin Tools.
 - **XML sitemap:** `sitemap.xml` in the root of the site, updated automatically after you save and through a scheduled task.
 - **IndexNow:** optionally tells Bing and other IndexNow search engines straight away which pages were added, changed or removed (key file in the root, sent after saving).

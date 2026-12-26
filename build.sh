@@ -17,13 +17,13 @@ BUILD="$(mktemp -d)"
 trap 'rm -rf "$BUILD"' EXIT
 mkdir -p "$BUILD/packages" "$ROOT/dist"
 
-cp -R "$ROOT/com_compactseo" "$ROOT/plg_system_compactseo" "$ROOT/plg_task_compactseo" "$ROOT/plg_quickicon_compactseo" "$BUILD/"
+cp -R "$ROOT/com_compactseo" "$ROOT/plg_system_compactseo" "$ROOT/plg_task_compactseo" "$ROOT/plg_quickicon_compactseo" "$ROOT/plg_editors-xtd_compactseo" "$BUILD/"
 cp "$ROOT/pkg_compactseo.xml" "$ROOT/pkg_script.php" "$BUILD/"
 
 # One version everywhere: the manifests, and the asset file (cache-busting of CSS/JS).
 for manifest in "$BUILD/pkg_compactseo.xml" "$BUILD/com_compactseo/compactseo.xml" \
                 "$BUILD/plg_system_compactseo/compactseo.xml" "$BUILD/plg_task_compactseo/compactseo.xml" \
-                "$BUILD/plg_quickicon_compactseo/compactseo.xml"; do
+                "$BUILD/plg_quickicon_compactseo/compactseo.xml" "$BUILD/plg_editors-xtd_compactseo/compactseo.xml"; do
   sed -i.bak -e "s:<version>[^<]*</version>:<version>$VERSION</version>:" \
              -e "s:<creationDate>[^<]*</creationDate>:<creationDate>$DATE</creationDate>:" "$manifest"
   rm -f "$manifest.bak"
@@ -35,6 +35,7 @@ rm -f "$BUILD/com_compactseo/media/joomla.asset.json.bak"
 (cd "$BUILD/plg_system_compactseo" && zip -qrX "$BUILD/packages/plg_system_compactseo.zip" .)
 (cd "$BUILD/plg_task_compactseo" && zip -qrX "$BUILD/packages/plg_task_compactseo.zip" .)
 (cd "$BUILD/plg_quickicon_compactseo" && zip -qrX "$BUILD/packages/plg_quickicon_compactseo.zip" .)
+(cd "$BUILD/plg_editors-xtd_compactseo" && zip -qrX "$BUILD/packages/plg_editors-xtd_compactseo.zip" .)
 
 OUT="$ROOT/dist/pkg_compactseo-$VERSION.zip"
 rm -f "$OUT"
