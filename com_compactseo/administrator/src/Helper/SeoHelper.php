@@ -97,6 +97,17 @@ abstract class SeoHelper
     }
 
     /**
+     * Characters Joomla adds to every page title for the site name ("Site - Title"), 0 when that is off.
+     */
+    public static function siteNameLength(): int
+    {
+        $app  = Factory::getApplication();
+        $site = trim((string) $app->get('sitename', ''));
+
+        return (int) $app->get('sitename_pagetitles', 0) && $site !== '' ? mb_strlen($site) + 3 : 0;
+    }
+
+    /**
      * Installed version from the extension's manifest cache.
      */
     public static function getVersion(): string

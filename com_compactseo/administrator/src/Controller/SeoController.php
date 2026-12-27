@@ -52,6 +52,15 @@ class SeoController extends BaseController
                 default => throw new \RuntimeException(Text::_('COM_COMPACTSEO_ERROR_UNKNOWN_FIELD')),
             };
 
+            // Another address: say which redirects were made.
+            if ($field === 'alias') {
+                try {
+                    $result['redirects'] = $this->getModel('Redirect', 'Administrator', ['ignore_request' => true])->apply();
+                } catch (\Throwable $e) {
+                    // The alias itself was saved; the screen then gives the tip to make the redirect by hand.
+                }
+            }
+
             // A new title or description belongs to the text as it is now.
             if (\in_array($type, ['menu', 'article'], true) && \in_array($field, ['page_title', 'meta_description'], true)) {
                 try {

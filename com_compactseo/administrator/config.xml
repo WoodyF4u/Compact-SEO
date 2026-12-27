@@ -20,6 +20,10 @@
 			<option value="1">JYES</option>
 		</field>
 		<field name="text_change" type="number" default="30" min="5" max="95" filter="integer" showon="text_check:1" label="COM_COMPACTSEO_CONFIG_TEXT_CHANGE" description="COM_COMPACTSEO_CONFIG_TEXT_CHANGE_DESC" />
+		<field name="redirect_auto" type="radio" layout="joomla.form.field.radio.switcher" default="1" filter="integer" label="COM_COMPACTSEO_CONFIG_REDIRECT_AUTO" description="COM_COMPACTSEO_CONFIG_REDIRECT_AUTO_DESC">
+			<option value="0">JNO</option>
+			<option value="1">JYES</option>
+		</field>
 	</fieldset>
 	<fieldset name="rules_image" label="COM_COMPACTSEO_CONFIG_RULES_IMAGE">
 		<field name="note_image" type="note" class="alert alert-info w-100" label="COM_COMPACTSEO_CONFIG_SOURCES" description="COM_COMPACTSEO_CONFIG_SOURCES_IMAGE" />

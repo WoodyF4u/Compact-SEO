@@ -98,18 +98,28 @@
     return '';
   }
 
+  /** Joomla puts the site name before or after every page title ("Site - Title"): characters that takes. */
+  const SITE_EXTRA = Number(opts.siteNameTitle) && String(opts.siteName || '').trim() ? len(String(opts.siteName).trim()) + 3 : 0;
+  /** Room left for the title itself. With a very long site name hardly anything would remain: then only a tip. */
+  const SITE_FITS = R.titleMax - SITE_EXTRA >= R.titleMin + 10;
+  const TITLE_ROOM = SITE_FITS ? R.titleMax - SITE_EXTRA : R.titleMax;
+
   function checkTitle(tab, item, value) {
     const eff = value || item.title;
     const n = len(eff);
+    const total = eff.trim() ? n + SITE_EXTRA : 0;
     const issues = [];
 
     if (!value) issues.push(issue('info', T('USES_FALLBACK', item.title)));
     if (!eff.trim()) issues.push(issue('error', T('EMPTY')));
     else if (n > R.titleMax) issues.push(issue('error', T('TOO_LONG', n - R.titleMax)));
     else if (n < R.titleMin) issues.push(issue('warn', T('TOO_SHORT', R.titleMin)));
+    if (SITE_EXTRA && n <= R.titleMax && total > R.titleMax) {
+      issues.push(issue(SITE_FITS ? 'warn' : 'info', T('TITLE_WITH_SITE', String(opts.siteName).trim(), total, total - R.titleMax)));
+    }
     if (dupCount(tab, 'page_title', eff, item) > 1) issues.push(issue('error', T('DUPLICATE')));
 
-    return { count: n, max: R.titleMax, issues };
+    return { count: total, max: R.titleMax, soft: n <= R.titleMax, issues };
   }
 
   function checkDesc(tab, item, value) {
@@ -709,7 +719,7 @@
     const field = (name) => card.querySelector(`.cs-line[data-field="${name}"] .cs-value`)?.value.trim() || '';
     if (kind === 'desc') return propose(item.excerpt);
     if (kind === 'title') {
-      const base = cutWords(item.title, R.titleMax);
+      const base = cutWords(item.title, TITLE_ROOM);
       const site = String(opts.siteName || '').trim();
       // Joomla adds the site name itself when "Site Name in Page Titles" is on: do not add it twice.
       if (site && !Number(opts.siteNameTitle) && base.toLowerCase() !== site.toLowerCase()) {
@@ -1683,6 +1693,14 @@
     el.onclick = () => { el.className = 'cs-toast'; };
   }
 
+  /** After another alias: which old addresses are redirected now, or the tip to do it by hand. */
+  function aliasNotice(redirects) {
+    const from = (redirects && redirects.from) || [];
+    if (!from.length) return T(redirects && redirects.enabled ? 'ALIAS_SAME_ADDRESS' : 'ALIAS_REDIRECT_TIP');
+    const text = from.length === 1 ? T('ALIAS_REDIRECTED', `/${from[0]}`) : T('ALIAS_REDIRECTED_MORE', from.length);
+    return redirects.active ? text : `${text} ${T('REDIRECT_PLUGIN_OFF')}`;
+  }
+
   async function saveLine(line) {
     const card = line.closest('.cs-item');
     const tab = card.dataset.tab;
@@ -1710,7 +1728,7 @@
       if (json.data && json.data.ignored) ignored = new Set(json.data.ignored);
       applySaved(tab, card, line, fields);
       delete line.dataset.serverError; delete line.dataset.serverLevel;
-      if (field === 'alias') line.dataset.notice = T('ALIAS_REDIRECT_TIP');
+      if (field === 'alias') line.dataset.notice = aliasNotice(json.data && json.data.redirects);
       line.classList.remove('cs-dirty');
       forgetBeforeAi(line);
       line.classList.add('cs-saved');

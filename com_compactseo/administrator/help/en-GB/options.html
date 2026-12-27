@@ -13,9 +13,10 @@
 
 <h2>Rules per page</h2>
 <ul>
-<li><strong>Page title (15–60 characters):</strong> Google sets no hard limit but truncates to the screen width; up to about 60 characters usually stays fully visible. Unique per page. Source: <a href="https://developers.google.com/search/docs/appearance/title-link" target="_blank" rel="noopener">Google: title links</a>.</li>
+<li><strong>Page title (15–60 characters):</strong> Google sets no hard limit but truncates to the screen width; up to about 60 characters usually stays fully visible. Unique per page. Source: <a href="https://developers.google.com/search/docs/appearance/title-link" target="_blank" rel="noopener">Google: title links</a>. If Joomla adds the site name to every title (Global Configuration › <em>Site Name in Page Titles</em>), it is counted too: when only that makes the title too long, the line turns yellow.</li>
 <li><strong>Meta description (120–155 characters):</strong> no hard limit, but truncated; this range usually fits. Unique per page. Source: <a href="https://developers.google.com/search/docs/appearance/snippet" target="_blank" rel="noopener">Google: snippets</a>.</li>
 <li><strong>Alias (max. 40 characters):</strong> short and readable, lowercase with hyphens, no years or stop words. Readability rule, not a hard limit: Joomla and Google have no maximum. A longer alias therefore gives an orange warning, not a red error.</li>
+<li id="redirect-auto"><strong>Redirect automatically when an address changes:</strong> when the alias, category or parent menu item of a published page changes, a 301 from the old to the new address is added in <em>System › Redirects</em>. This includes the articles, categories and menu items below it, and also works when you save in Joomla itself. Pages of other extensions without a menu item of their own and moves with <em>Batch</em> are not followed. The plugin <em>System - Redirect</em> must be enabled.</li>
 <li><strong>H1 (max. 70 characters):</strong> one clear heading per page. Readability rule.</li>
 </ul>
 

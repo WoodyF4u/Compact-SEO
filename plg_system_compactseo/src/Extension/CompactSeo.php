@@ -9,8 +9,10 @@
 namespace CompactSeo\Plugin\System\CompactSeo\Extension;
 
 use Joomla\CMS\Component\ComponentHelper;
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Log\Log;
 use Joomla\CMS\Plugin\CMSPlugin;
+use Joomla\CMS\Plugin\PluginHelper;
 use Joomla\Event\EventInterface;
 use Joomla\Event\SubscriberInterface;
 
@@ -38,6 +40,7 @@ final class CompactSeo extends CMSPlugin implements SubscriberInterface
     public static function getSubscribedEvents(): array
     {
         return [
+            'onContentBeforeSave'    => 'onContentBeforeSave',
             'onContentAfterSave'     => 'onContentChange',
             'onContentAfterDelete'   => 'onContentChange',
             'onContentChangeState'   => 'onContentChange',
@@ -142,6 +145,72 @@ final class CompactSeo extends CMSPlugin implements SubscriberInterface
         }
     }
 
+    /** @var bool  Pages get another address in this request. */
+    private bool $moving = false;
+
+    /**
+     * An alias, category or parent is going to change: note the addresses visitors know now, so they
+     * can be redirected to the new ones.
+     */
+    public function onContentBeforeSave(EventInterface $event): void
+    {
+        $arg = fn (string $name, int $pos) => $event->hasArgument($name) ? $event->getArgument($name) : ($event->hasArgument((string) $pos) ? $event->getArgument((string) $pos) : null);
+
+        $type = match ((string) $arg('context', 0)) {
+            'com_content.article', 'com_content.form' => 'article',
+            'com_menus.item' => 'menu',
+            'com_categories.category' => 'category',
+            default => '',
+        };
+        $item = $arg('subject', 1) ?? $arg('item', 1);
+
+        if ($type === '' || !\is_object($item) || $arg('isNew', 2) || !ComponentHelper::isEnabled('com_compactseo')) {
+            return;
+        }
+
+        try {
+            if ($this->redirectModel()->capture($type, $item)) {
+                $this->moving = true;
+            }
+        } catch (\Throwable $e) {
+            // Never stop saving because of a redirect.
+            Log::add('Compact SEO redirect: ' . $e->getMessage(), Log::WARNING, 'compactseo');
+        }
+    }
+
+    private function redirectModel(): object
+    {
+        return $this->getApplication()->bootComponent('com_compactseo')->getMVCFactory()
+            ->createModel('Redirect', 'Administrator', ['ignore_request' => true]);
+    }
+
+    /**
+     * Tell the user in the edit screens of Joomla that the old address keeps working.
+     */
+    private function redirectMessage(string $context): void
+    {
+        $app = $this->getApplication();
+
+        if (!$this->moving || !$app->isClient('administrator') || $app->getInput()->getCmd('format', 'html') !== 'html') {
+            return;
+        }
+
+        $this->moving = false;
+
+        try {
+            // The path of a menu item is only stored after this event: there another alias always is another address.
+            if ($context !== 'com_menus.item' && !$this->redirectModel()->hasMoved()) {
+                return;
+            }
+        } catch (\Throwable $e) {
+            return;
+        }
+
+        $this->loadLanguage('plg_system_compactseo');
+        $active = PluginHelper::isEnabled('system', 'redirect');
+        $app->enqueueMessage(Text::_($active ? 'PLG_SYSTEM_COMPACTSEO_REDIRECTED' : 'PLG_SYSTEM_COMPACTSEO_REDIRECTED_OFF'), $active ? 'info' : 'warning');
+    }
+
     public function onContentChange(EventInterface $event): void
     {
         $context = method_exists($event, 'getContext') ? $event->getContext() : (string) ($event->getArgument('context') ?? $event->getArgument('0') ?? '');
@@ -163,6 +232,10 @@ final class CompactSeo extends CMSPlugin implements SubscriberInterface
 
         if (!\in_array($context, self::CONTEXTS, true) || !ComponentHelper::isEnabled('com_compactseo')) {
             return;
+        }
+
+        if ($event->getName() === 'onContentAfterSave') {
+            $this->redirectMessage((string) $context);
         }
 
         $this->collect($event, (string) $context);
@@ -260,6 +333,13 @@ final class CompactSeo extends CMSPlugin implements SubscriberInterface
      */
     public function rebuild(): void
     {
+        // First the redirects: this also makes the sitemap below use the new addresses.
+        try {
+            $this->redirectModel()->apply();
+        } catch (\Throwable $e) {
+            Log::add('Compact SEO redirect: ' . $e->getMessage(), Log::WARNING, 'compactseo');
+        }
+
         $indexNow = null;
         $before   = [];
 

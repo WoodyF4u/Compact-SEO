@@ -71,6 +71,14 @@ class AiModel extends BaseDatabaseModel
         [$title, $text, $language] = $this->source($type, $id);
 
         $rules = SeoHelper::getRules();
+
+        // Joomla adds the site name itself: leave room for it, unless hardly anything would remain.
+        $room = $rules['titleMax'] - SeoHelper::siteNameLength();
+
+        if ($room >= $rules['titleMin'] + 10) {
+            $rules['titleMax'] = $room;
+        }
+
         $task  = $field === 'title' || $field === 'h1'
             ? sprintf(
                 'Write the main heading (H1) of this web page, at most %d characters: short, clear and inviting, saying what the page is about in words a visitor would search for. It is the visible heading above the text, not the browser title. No full stop at the end.',
