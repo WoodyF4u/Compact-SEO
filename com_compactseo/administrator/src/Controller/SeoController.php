@@ -8,6 +8,7 @@
 
 namespace CompactSeo\Component\CompactSeo\Administrator\Controller;
 
+use CompactSeo\Component\CompactSeo\Administrator\Helper\SeoHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Response\JsonResponse;
@@ -309,7 +310,8 @@ class SeoController extends BaseController
             /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\OverviewModel $model */
             $model = $this->getModel('Overview', 'Administrator', ['ignore_request' => true]);
 
-            return ['menu' => $model->getMenuItems(), 'articles' => $model->getArticles(), 'images' => $model->getImages()];
+            return ['menu' => $model->getMenuItems(), 'articles' => $model->getArticles(), 'images' => $model->getImages(),
+                'template' => SeoHelper::templateSign()];
         }, '');
     }
 

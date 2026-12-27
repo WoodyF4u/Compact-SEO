@@ -269,6 +269,8 @@
   const PAGE_AUTO_MAX = 300;
   const PAGE_WEEK = 7 * 86400000;
   let pageResults = {};
+  // Pages that got a notice from the check ("tab|address"): read again each time Compact SEO is opened.
+  const pageNoted = new Set();
   try { pageResults = JSON.parse(localStorage.getItem(PAGE_STORE)) || {}; } catch (e) { pageResults = {}; }
   Object.keys(pageResults).forEach((k) => { if (Date.now() - pageResults[k].t > 4 * PAGE_WEEK) delete pageResults[k]; });
   const pageQueue = [];
@@ -337,7 +339,7 @@
       pageTotal += 1;
     });
     while (pageBusy.size < PAGE_PARALLEL && pageQueue.length) runPage(pageQueue.shift());
-    renderPageBars();
+    renderPageStatus();
   }
 
   async function runPage(key) {
@@ -368,9 +370,13 @@
 
   const allPageKeys = (tab) => [...new Set(lists[tab].map((it) => pageKey(tab, it)).filter(Boolean))];
 
-  /** What Joomla says about the H1 of each page. Changed since the check (in the article itself, say)? Then check again. */
+  /**
+   * What Joomla says about the H1 of each page, and the state of the template (overrides, settings, updates).
+   * Changed since the check? Then check again.
+   */
   function pageSigns() {
     const signs = {};
+    const template = opts.templateSign || '';
     const articles = new Map(lists.articles.map((a) => [a.id, a]));
     PUB_TABS.forEach((tab) => lists[tab].forEach((it) => {
       const key = pageKey(tab, it);
@@ -380,39 +386,40 @@
       const text = JSON.stringify(parts);
       let hash = 0;
       for (let i = 0; i < text.length; i += 1) hash = (hash * 31 + text.charCodeAt(i)) | 0;
-      signs[key] = `${signs[key] || ''}${tab[0]}${hash}`;
+      signs[key] = `${signs[key] || template}${tab[0]}${hash}`;
     }));
     return signs;
   }
 
-  /** Pages without a result, changed since, or checked more than a week ago, are checked in the background. */
+  /**
+   * In the background: pages with a notice, without a result, changed since (the item or the template),
+   * or checked more than a week ago. Pages with a notice go first.
+   */
   function autoCheckPages() {
     const old = Date.now() - PAGE_WEEK;
     const signs = pageSigns();
     // An old invisible H1, and a result from before 0.1.21 that does not say whose H1 is on the page.
     const unsure = new Set(lists.menu.filter((it) => isHiddenH1('menu', it)).map((it) => pageKey('menu', it))
       .filter((k) => k && pageResults[k] && !pageResults[k].skip && pageResults[k].c === undefined));
-    const keys = [...new Set(PUB_TABS.flatMap(allPageKeys))].filter((k) => !pageResults[k] || pageResults[k].t < old || pageResults[k].s !== signs[k] || unsure.has(k));
+    const noted = (k) => PUB_TABS.some((tab) => pageNoted.has(`${tab}|${k}`));
+    const keys = [...new Set(PUB_TABS.flatMap(allPageKeys))]
+      .filter((k) => noted(k) || !pageResults[k] || pageResults[k].t < old || pageResults[k].s !== signs[k] || unsure.has(k))
+      .sort((a, b) => noted(b) - noted(a));
     queuePages(keys.slice(0, PAGE_AUTO_MAX));
   }
 
-  /** Line above the list: how many pages were checked, and a button to do it again. */
-  function renderPageBars() {
-    PUB_TABS.forEach((tab) => {
-      const list = document.querySelector(`[data-list="${tab}"]`);
-      if (!list || opts.statsOnly) return;
-      let bar = list.parentElement.querySelector(':scope > .cs-pagecheck');
-      if (!bar) {
-        bar = document.createElement('div');
-        bar.className = 'cs-pagecheck';
-        list.insertAdjacentElement('beforebegin', bar);
-      }
-      const keys = allPageKeys(tab);
-      const busy = pageBusy.size + pageQueue.length > 0;
-      bar.hidden = !keys.length;
-      bar.innerHTML = `<span>${busy ? spinner(T('PAGE_BUSY', pageDone, pageTotal)) : esc(T('PAGE_COUNT', keys.filter((k) => pageResults[k]).length, keys.length))}</span>
-        <button type="button" class="btn btn-sm btn-outline-secondary cs-pagecheck-go" data-tab="${tab}" ${busy ? 'disabled' : ''}>${esc(T('PAGE_RECHECK'))}</button> ${helpLink('h1-page')}`;
-    });
+  /** Small notice in the corner, only while pages are being read. */
+  function renderPageStatus() {
+    let box = document.getElementById('cs-pagecheck');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'cs-pagecheck';
+      box.className = 'cs-pagecheck';
+      document.getElementById('compactseo').append(box);
+    }
+    const busy = pageBusy.size + pageQueue.length > 0;
+    box.hidden = !busy;
+    box.innerHTML = busy ? spinner(T('PAGE_BUSY', pageDone, pageTotal)) : '';
   }
 
   /** Something about the heading was saved: the old result no longer counts. */
@@ -429,8 +436,16 @@
    * Returns the issues, corrected where the page shows something else.
    */
   function pageH1Issues(tab, item, issues, expected, known, invisible = false) {
-    const r = pageResults[pageKey(tab, item)];
+    const key = pageKey(tab, item);
+    const r = pageResults[key];
     if (!r) return issues;
+    const result = comparePage(r, issues, expected, known, invisible);
+    const noted = !!r.skip || r.n === 0 || result.some((x) => LEVELS[x.level] > 0 && !issues.includes(x));
+    if (noted) pageNoted.add(`${tab}|${key}`); else pageNoted.delete(`${tab}|${key}`);
+    return result;
+  }
+
+  function comparePage(r, issues, expected, known, invisible) {
     if (r.skip) return [...issues, issue('info', T('PAGE_SKIPPED', r.skip))];
 
     const guesses = ['H1_FROM_ARTICLE', 'H1_FROM_CATEGORY', 'H1_FROM_ARTICLE_TEXT', 'H1_UNKNOWN'].map((k) => T(k));
@@ -2761,9 +2776,6 @@
       }
       if (ev.target.closest('.cs-rename-go')) renameImage(ev.target.closest('.cs-item'));
 
-      const recheck = ev.target.closest('.cs-pagecheck-go');
-      if (recheck) { queuePages(allPageKeys(recheck.dataset.tab)); return; }
-
       const oldH1 = ev.target.closest('.cs-old-h1');
       if (oldH1) removeOldH1(oldH1);
 
@@ -2905,6 +2917,11 @@
           if (changed.length <= PAGE_AUTO_MAX) queuePages(changed, true);
         }
       });
+      // The template was changed in the meantime (an override, say): read the pages again.
+      if (json.data.template && json.data.template !== opts.templateSign) {
+        opts.templateSign = json.data.template;
+        autoCheckPages();
+      }
     } catch (e) {
       // Keep the page as it is; the next visit tries again.
     } finally {
@@ -2942,7 +2959,6 @@
     renderRsseo();
     bind();
     bindRsseo();
-    renderPageBars();
     // Let the screen settle first.
     setTimeout(autoCheckPages, 1000);
   });

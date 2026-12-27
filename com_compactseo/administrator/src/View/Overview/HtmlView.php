@@ -129,6 +129,8 @@ class HtmlView extends BaseHtmlView
         $document = $this->getDocument();
         $document->addScriptOptions('com_compactseo', [
             'rules'    => SeoHelper::getRules(),
+            // Other value = the template changed: the H1 on the pages is read again.
+            'templateSign' => SeoHelper::templateSign(),
             'menu'     => $menu,
             'articles' => $articles,
             'rsseo'    => $rsseo,

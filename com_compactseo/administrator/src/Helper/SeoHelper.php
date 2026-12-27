@@ -355,4 +355,90 @@ abstract class SeoHelper
 
         return array_values($found);
     }
+
+    /**
+     * Short code for everything outside the menu items and articles that decides which heading ends up on
+     * the page: the overrides and settings of the site templates, and the versions of Joomla, the templates
+     * and the plugins. Another code than before means that the pages have to be read again. Nothing is stored.
+     */
+    public static function templateSign(): string
+    {
+        try {
+            $db    = Factory::getContainer()->get(DatabaseInterface::class);
+            $parts = [JVERSION];
+            $names = [];
+
+            $query = $db->getQuery(true)
+                ->select($db->quoteName(['id', 'template', 'home', 'parent', 'params']))
+                ->from($db->quoteName('#__template_styles'))
+                ->where($db->quoteName('client_id') . ' = 0')
+                ->order($db->quoteName('id'));
+
+            foreach ($db->setQuery($query)->loadObjectList() as $style) {
+                $parts[] = json_encode($style, JSON_INVALID_UTF8_SUBSTITUTE);
+                array_push($names, $style->template, $style->parent);
+            }
+
+            // Which menu item uses which style.
+            $query = $db->getQuery(true)
+                ->select($db->quoteName(['id', 'template_style_id']))
+                ->from($db->quoteName('#__menu'))
+                ->where($db->quoteName('client_id') . ' = 0')
+                ->where($db->quoteName('template_style_id') . ' > 0')
+                ->order($db->quoteName('id'));
+            $parts[] = json_encode($db->setQuery($query)->loadRowList());
+
+            $query = $db->getQuery(true)
+                ->select($db->quoteName(['extension_id', 'enabled', 'manifest_cache']))
+                ->from($db->quoteName('#__extensions'))
+                ->where('((' . $db->quoteName('type') . ' = ' . $db->quote('template') . ' AND ' . $db->quoteName('client_id') . ' = 0)'
+                    . ' OR (' . $db->quoteName('type') . ' = ' . $db->quote('plugin')
+                    . ' AND ' . $db->quoteName('folder') . ' IN (' . $db->quote('system') . ', ' . $db->quote('content') . ')))')
+                ->order($db->quoteName('extension_id'));
+
+            foreach ($db->setQuery($query)->loadObjectList() as $extension) {
+                $manifest = json_decode((string) $extension->manifest_cache, true);
+                $parts[]  = $extension->extension_id . ':' . $extension->enabled . ':' . ($manifest['version'] ?? '');
+            }
+
+            foreach (array_unique(array_filter($names)) as $name) {
+                $parts[] = self::folderSign(JPATH_SITE . '/templates/' . basename($name));
+            }
+
+            return substr(sha1(implode('|', $parts)), 0, 12);
+        } catch (\Throwable $e) {
+            // Without this code the other reasons to check a page still work.
+            return '';
+        }
+    }
+
+    /**
+     * Name, time and size of the PHP files of a template and its overrides, and of the settings in "local" (T4).
+     */
+    private static function folderSign(string $folder): string
+    {
+        $files = glob($folder . '/*.php') ?: [];
+
+        foreach (['html', 'local'] as $sub) {
+            if (!is_dir($folder . '/' . $sub)) {
+                continue;
+            }
+
+            $iterator = new \RecursiveIteratorIterator(
+                new \RecursiveDirectoryIterator($folder . '/' . $sub, \FilesystemIterator::SKIP_DOTS),
+                \RecursiveIteratorIterator::LEAVES_ONLY,
+                \RecursiveIteratorIterator::CATCH_GET_CHILD
+            );
+
+            foreach ($iterator as $file) {
+                if (\in_array(strtolower($file->getExtension()), ['php', 'json'], true)) {
+                    $files[] = $file->getPathname();
+                }
+            }
+        }
+
+        sort($files);
+
+        return implode(',', array_map(fn ($f) => substr($f, \strlen($folder)) . ':' . @filemtime($f) . ':' . @filesize($f), $files));
+    }
 }
