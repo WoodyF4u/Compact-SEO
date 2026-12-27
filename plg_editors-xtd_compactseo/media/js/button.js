@@ -120,6 +120,28 @@ function addAi(dialog, input, editor, title) {
   });
 }
 
+/** Menu items that still show a title above the text of this article: say which setting, with a link. */
+function menuNotice(box) {
+  const items = Joomla.getOptions('plg_editors-xtd_compactseo.menu') || [];
+  box.hidden = !items.length;
+  items.forEach((item) => {
+    const what = [item.title && T('MENU_TITLE'), item.heading && T('MENU_HEADING')].filter(Boolean).join(T('MENU_AND'));
+    const line = document.createElement('div');
+    // Functions, so that a "$" in a menu title stays as it is.
+    line.textContent = `${T('MENU_SHOWS').replace('%1', () => item.name).replace('%2', () => what)} `;
+    if (item.url) {
+      const link = document.createElement('a');
+      link.href = item.url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.className = 'alert-link';
+      link.textContent = T('MENU_OPEN');
+      line.append(link);
+    }
+    box.append(line);
+  });
+}
+
 function open(editor) {
   const now = read(editor.getValue());
   const title = document.getElementById('jform_title');
@@ -135,6 +157,7 @@ function open(editor) {
     <div class="form-check mb-1" data-cs="hide"><input class="form-check-input" id="cs-h1-hide" type="checkbox" checked>
       <label class="form-check-label" for="cs-h1-hide"></label><div class="small" data-cs="note"></div></div>
     <p class="alert alert-warning mt-3" data-cs="other" hidden></p>
+    <div class="alert alert-warning mt-3" data-cs="menu" hidden></div>
     <div class="d-flex flex-wrap gap-2 mt-4">
       <button type="submit" class="btn btn-primary" value="save"></button>
       <button type="button" class="btn btn-danger" data-cs="remove"></button>
@@ -150,6 +173,7 @@ function open(editor) {
   el('note').textContent = T('HIDE_TITLE_NOTE');
   el('other').textContent = T('OTHER_H1');
   el('other').hidden = !now.visible;
+  menuNotice(el('menu'));
   // Nothing to ask when the title is off already, or when the form does not have the field.
   el('hide').hidden = !show || show.value === '0';
   dialog.querySelector('[value="save"]').textContent = T(now.text === null ? 'ADD' : 'UPDATE');

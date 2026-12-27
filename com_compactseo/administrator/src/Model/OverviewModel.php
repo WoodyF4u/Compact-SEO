@@ -416,7 +416,8 @@ class OverviewModel extends BaseDatabaseModel
         $value = $menuParams ? $menuParams->get('show_title', '') : $attribs->get('show_title', '');
 
         if ($value !== '' && $value !== null) {
-            $show = (int) $value;
+            // "Use Article Settings" (left over from another type of menu item) counts as on in Joomla.
+            $show = $value === 'use_article' ? 1 : (int) $value;
         }
 
         $text  = $row->introtext . $row->fulltext;

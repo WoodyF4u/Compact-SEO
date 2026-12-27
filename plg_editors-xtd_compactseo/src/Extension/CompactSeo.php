@@ -12,11 +12,14 @@ use CompactSeo\Component\CompactSeo\Administrator\Model\AiModel;
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Editor\Button\Button;
 use Joomla\CMS\Event\Editor\EditorButtonsSetupEvent;
+use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Plugin\CMSPlugin;
 use Joomla\CMS\Session\Session;
 use Joomla\CMS\Uri\Uri;
+use Joomla\Database\DatabaseInterface;
 use Joomla\Event\SubscriberInterface;
+use Joomla\Registry\Registry;
 
 \defined('_JEXEC') or die;
 
@@ -47,10 +50,11 @@ final class CompactSeo extends CMSPlugin implements SubscriberInterface
 
         $this->loadLanguage('plg_editors-xtd_compactseo', JPATH_PLUGINS . '/editors-xtd/compactseo');
 
-        foreach (['BUTTON', 'WHY', 'TEXT', 'HIDE_TITLE', 'HIDE_TITLE_NOTE', 'OTHER_H1', 'ADD', 'UPDATE', 'REMOVE', 'CANCEL', 'ADDED', 'REMOVED'] as $key) {
+        foreach (['BUTTON', 'WHY', 'TEXT', 'HIDE_TITLE', 'HIDE_TITLE_NOTE', 'OTHER_H1', 'MENU_SHOWS', 'MENU_TITLE', 'MENU_HEADING', 'MENU_AND', 'MENU_OPEN', 'ADD', 'UPDATE', 'REMOVE', 'CANCEL', 'ADDED', 'REMOVED'] as $key) {
             Text::script('PLG_EDITORS-XTD_COMPACTSEO_' . $key);
         }
 
+        $this->prepareMenu();
         $this->prepareAi();
 
         $wa = $app->getDocument()->getWebAssetManager();
@@ -73,6 +77,67 @@ final class CompactSeo extends CMSPlugin implements SubscriberInterface
             'iconSVG' => '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M3 5h2.5v5.5h5V5H13v14h-2.5v-6h-5v6H3zM18 8h2v11h-2.5v-8L15 12V9.8z"/></svg>',
             'name'    => 'editors-xtd_compactseo',
         ]));
+    }
+
+    /**
+     * Menu items that show this article and still put a visible title above the text. On the page of its own
+     * menu item that menu item decides, not the article: the dialog says so, with a link to the menu item.
+     */
+    private function prepareMenu(): void
+    {
+        $app = $this->getApplication();
+        $id  = $app->getInput()->getInt('a_id', 0) ?: $app->getInput()->getInt('id', 0);
+
+        if (!$id) {
+            return;
+        }
+
+        try {
+            $db    = Factory::getContainer()->get(DatabaseInterface::class);
+            $query = $db->getQuery(true)
+                ->select($db->quoteName(['id', 'title', 'link', 'params']))
+                ->from($db->quoteName('#__menu'))
+                ->where($db->quoteName('client_id') . ' = 0')
+                ->where($db->quoteName('published') . ' = 1')
+                ->where($db->quoteName('type') . ' = ' . $db->quote('component'))
+                ->where($db->quoteName('link') . ' LIKE ' . $db->quote('index.php?option=com_content&view=article%'))
+                ->order($db->quoteName('id'));
+            $rows = $db->setQuery($query)->loadObjectList();
+        } catch (\Throwable $e) {
+            // The button works without this notice.
+            return;
+        }
+
+        $globalTitle   = ComponentHelper::getParams('com_content')->get('show_title', 1);
+        $globalHeading = ComponentHelper::getParams('com_menus')->get('show_page_heading', 0);
+        $mayEdit       = $app->isClient('administrator') && $app->getIdentity()->authorise('core.edit', 'com_menus');
+        $items         = [];
+
+        foreach ($rows as $row) {
+            parse_str((string) parse_url($row->link, PHP_URL_QUERY), $link);
+
+            if ((int) ($link['id'] ?? 0) !== $id) {
+                continue;
+            }
+
+            $params  = new Registry($row->params);
+            $title   = $params->get('show_title', '');
+            $heading = $params->get('show_page_heading', '');
+            // Not empty and not "0" counts as on, just like in the layouts of Joomla.
+            $title   = (bool) ($title === '' || $title === null ? $globalTitle : $title);
+            $heading = (bool) ($heading === '' || $heading === null ? $globalHeading : $heading);
+
+            if ($title || $heading) {
+                $items[] = [
+                    'name'    => $row->title,
+                    'title'   => $title,
+                    'heading' => $heading,
+                    'url'     => $mayEdit ? 'index.php?option=com_menus&task=item.edit&id=' . (int) $row->id : '',
+                ];
+            }
+        }
+
+        $app->getDocument()->addScriptOptions('plg_editors-xtd_compactseo.menu', $items);
     }
 
     /**
