@@ -544,6 +544,8 @@
     warn: '<span class="icon-exclamation-triangle text-warning" aria-hidden="true"></span>',
     error: '<span class="icon-exclamation-circle text-danger" aria-hidden="true"></span>',
     ignored: '<span class="icon-eye-slash text-muted" aria-hidden="true"></span>',
+    // An AI suggestion is on its way: nothing to judge yet.
+    busy: '<span class="cs-state-empty" aria-hidden="true"></span>',
   }[level]);
 
   // Keys being sent to the server right now: the button stays busy, also when the line is redrawn.
@@ -1183,12 +1185,15 @@
   /* ---------- evaluation of a rendered card ---------- */
 
   /**
-   * The article text changed a lot since the title and description were written: one notice per item,
-   * at the description, or at the page title when there is no description.
+   * The article text changed a lot since the title and description were written: neither is certain any more.
+   * The full notice ("main", with the button) is at the description, or at the page title when there is
+   * no description; the page title above a description gets a short one ("also").
    */
   function textChanged(tab, item, line) {
-    if (tab === 'images' || !item || !item.textChanged || line.classList.contains('cs-dirty') || line.dataset.aiStatus) return false;
-    return line.dataset.field === (item.metaDesc ? 'meta_description' : item.pageTitle ? 'page_title' : '');
+    if (tab === 'images' || !item || !item.textChanged || line.classList.contains('cs-dirty')) return '';
+    if (line.dataset.field === 'meta_description') return item.metaDesc ? 'main' : '';
+    if (line.dataset.field === 'page_title' && item.pageTitle) return item.metaDesc ? 'also' : 'main';
+    return '';
   }
 
   /** "Still correct": the title and description also fit the new text. */
@@ -1288,16 +1293,15 @@
     const textNote = textChanged(tab, changed, line);
     // Only this notice: "Still correct" is the answer, so no "Ignore" (that would silence the line for good).
     const onlyText = textNote && LEVELS[worst(res.issues)] === 0;
-    if (textNote) res.issues.push(issue('warn', T('TEXT_CHANGED', changed.textChanged)));
+    if (textNote) res.issues.push(issue('warn', textNote === 'main' ? T('TEXT_CHANGED', changed.textChanged) : T('TEXT_CHANGED_TITLE')));
 
     if (line.dataset.serverError) res.issues.unshift(issue(line.dataset.serverLevel || 'error', line.dataset.serverError));
     if (line.dataset.notice) res.issues.push(issue('info', line.dataset.notice));
-    if (line.dataset.aiStatus) res.issues.unshift(issue('busy', line.dataset.aiStatus));
 
     const level = worst(res.issues);
     const counter = line.querySelector('.cs-counter');
     counter.textContent = `${res.count}/${res.max}`;
-    counter.className = `cs-counter ${res.count > res.max ? (res.soft ? 'text-warning' : 'text-danger') : (res.min && res.count < res.min ? 'text-warning' : 'text-success')}`;
+    counter.className = `cs-counter ${res.count > res.max ? (res.soft ? 'text-warning' : 'text-danger') : (res.min && res.count < res.min ? 'text-warning' : textNote ? '' : 'text-success')}`;
     counter.title = res.min ? T('RANGE', res.min, res.max) : T('MAX', res.max);
     if (res.count >= res.max && res.count > 0) counter.classList.add('cs-full');
 
@@ -1316,9 +1320,17 @@
       .map((x) => `<span class="cs-issue cs-${isIgnored ? 'info' : x.level}">${esc(x.text)}</span>`).join('')
       + (exempt ? `<span class="cs-issue cs-info"><strong>${esc(T(exempt === 'noindex' ? 'EXEMPT_NOINDEX' : 'EXEMPT_SITEMAP'))}</strong></span>`
         : isIgnored ? `<span class="cs-issue cs-info"><strong>${esc(T('IGNORED'))}</strong></span>${ignoreButton(key, false)}`
-        : `${textNote ? `<button type="button" class="btn btn-sm btn-outline-secondary cs-text-ok" title="${esc(T('TEXT_OK_TIP'))}">${esc(T('TEXT_OK'))}</button>` : ''}${
+        : `${textNote === 'main' ? `<button type="button" class="btn btn-sm btn-outline-secondary cs-text-ok" title="${esc(T('TEXT_OK_TIP'))}">${esc(T('TEXT_OK'))}</button>` : ''}${
           oldDone ? `<button type="button" class="btn btn-sm btn-outline-secondary cs-old-h1" title="${esc(T('H1_OLD_REMOVE_TIP'))}">${esc(T('H1_OLD_REMOVE'))}</button>` : ''}${
           (level === 'warn' || level === 'error') && !line.dataset.serverError && !onlyText && !oldDone ? ignoreButton(key, true) : ''}`);
+
+    // An AI suggestion is on its way: what we know is about the old text, so show no verdict until it is there.
+    // The level itself stays, so that the item does not drop out of the list in the meantime.
+    if (line.dataset.aiStatus) {
+      counter.className = 'cs-counter';
+      line.querySelector('.cs-state').innerHTML = icon('busy');
+      line.querySelector('.cs-msg').innerHTML = `<span class="cs-issue cs-busy">${esc(line.dataset.aiStatus)}</span>`;
+    }
 
     return shown;
   }
@@ -1360,7 +1372,9 @@
     const level = levels.reduce((w, l) => (LEVELS[l] > LEVELS[w] ? l : w), 'ok');
     card.dataset.level = level;
     exemptNote(card);
-    card.querySelector('.cs-item-state').innerHTML = icon(level);
+    // All other fields in order, but one is waiting for AI: no green check for the item yet.
+    const waiting = LEVELS[level] === 0 && [...card.querySelectorAll('.cs-line')].some((line) => line.dataset.aiStatus);
+    card.querySelector('.cs-item-state').innerHTML = icon(waiting ? 'busy' : level);
     placeNotices(card);
     return level;
   }

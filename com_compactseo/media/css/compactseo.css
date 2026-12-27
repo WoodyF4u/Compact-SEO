@@ -19,6 +19,7 @@
 .compactseo .cs-counter { grid-area: counter; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .compactseo .cs-counter.cs-full { font-weight: 700; }
 .compactseo .cs-state { grid-area: state; text-align: center; }
+.compactseo .cs-state-empty { display: inline-block; width: 1em; height: 1em; vertical-align: -.125em; border: 2px solid #8a929a; border-radius: 50%; }
 .compactseo .cs-save { grid-area: save; white-space: nowrap; }
 .compactseo .cs-msg { grid-area: msg; display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-size: .85rem; }
 .compactseo .cs-msg:empty { display: none; }
