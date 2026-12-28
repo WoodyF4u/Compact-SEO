@@ -41,6 +41,115 @@ class CleanModel extends BaseDatabaseModel
     }
 
     /**
+     * The article text with every finding marked, for the "Show in article" window. Yellow = Clean up
+     * removes it, red = fix by hand, blue = tip. Things nobody can see (comments, meta tags, invisible
+     * characters, empty paragraphs) get a small label in the text. The page shows it in a sandboxed frame.
+     */
+    public function show(int $id): array
+    {
+        return ['html' => $this->highlight($this->articleText($id)), 'base' => \Joomla\CMS\Uri\Uri::root()];
+    }
+
+    public function highlight(string $html): string
+    {
+        $badges = [];
+        $badge  = static function (string $colour, string $label, string $title = '') use (&$badges): string {
+            $badges[] = '<span class="csm csm-' . $colour . '" title="' . htmlspecialchars($title !== '' ? $title : $label) . '">'
+                . htmlspecialchars($label) . '</span>';
+
+            return "\x01" . (\count($badges) - 1) . "\x02";
+        };
+        $t = static fn (string $key, ...$args) => $args ? Text::sprintf('COM_COMPACTSEO_MARK_' . $key, ...$args) : Text::_('COM_COMPACTSEO_MARK_' . $key);
+
+        $out = $html;
+
+        // Empty paragraphs used as spacing.
+        $out = preg_replace_callback('#<p\b[^>]*>(?:\s|&nbsp;|&\#160;|\x{00A0}|<br\s*/?>)*</p>#iu', static fn () => '<p>' . $badge('b', $t('EMPTY'), $t('EMPTY_TITLE')) . '</p>', $out);
+
+        // Hidden comments, a run of them as one label (Gemini leaves hundreds of empty ones).
+        $out = preg_replace_callback('#(?:<!--(?!\s*(?:pagebreak|readmore)).*?-->\s*)+#s', static function ($m) use ($badge, $t) {
+            $n = preg_match_all('#<!--#', $m[0]);
+
+            $text = trim(preg_replace('/\s+/u', ' ', mb_substr(strip_tags(str_replace(['<!--', '-->'], ' ', $m[0])), 0, 150)));
+
+            return $badge('y', $n > 1 ? $t('COMMENTS', $n) : $t('COMMENT'), $t('COMMENT_TITLE') . ($text !== '' ? ' “' . $text . '”' : ''));
+        }, $out);
+
+        // Page parts: style and title blocks, meta, link, base, html/head/body.
+        $out = preg_replace_callback('#<(style|title)\b[^>]*>.*?</\1\s*>#is', static fn ($m) => $badge('r', $t('TAG', strtolower($m[1])), $t('TAG_TITLE')), $out);
+        $out = preg_replace_callback('#<meta\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>#i', static function ($m) use ($badge, $t) {
+            $colour = preg_match('#\sitemprop\s*=#i', $m[0]) ? null : 'y';
+
+            return $colour ? $badge('y', $t('META'), $t('META_TITLE')) : $m[0];
+        }, $out);
+        $out = preg_replace_callback('#</?(html|head|body|link|base)\b[^>]*>#i', static fn ($m) => $m[0][1] === '/' ? '' : $badge('r', $t('TAG', strtolower($m[1])), $t('TAG_TITLE')), $out);
+
+        // Office tags such as <o:p>.
+        $out = preg_replace_callback('#</?[a-z]+:[a-z]+\b[^>]*>#i', static fn ($m) => $m[0][1] === '/' ? '' : $badge('y', $t('WORD_TAG'), $t('WORD')), $out);
+
+        $pasted = '#font-family\s*:[^;]*(?:&quot;|"|\'|inherit|initial|system-ui|-apple-system|segoe|google sans)|rgba?\(|hsla?\(|var\(--|--tw-|mso-|line-height|white-space|letter-spacing|word-spacing|-webkit-|box-sizing|font-variant|text-indent|orphans|widows|background-color\s*:\s*(?:transparent|initial|inherit)#i';
+        $parts  = preg_split('#(<[^>]*>)#', $out, -1, PREG_SPLIT_DELIM_CAPTURE);
+
+        foreach ($parts as $i => $part) {
+            if ($part === '') {
+                continue;
+            }
+
+            if ($part[0] !== '<') {
+                // Text: AI markers, Markdown, invisible characters.
+                $part = preg_replace_callback('/:contentReference\[oaicite:\d+\](?:\{index=\d+\})?|\x{3010}\d+[^\x{3011}]*\x{3011}|\[cite(?:_start|_end)?(?::[^\]]*)?\]|\*\*|^\s*\#{1,6}\s/u', static fn ($m) => $badge('y', trim($m[0]), $t('AI')), $part);
+                $part = preg_replace_callback('/[\x{200B}-\x{200D}\x{2060}\x{FEFF}\x{00AD}]/u', static fn () => $badge('y', '·', $t('INVISIBLE')), $part);
+                $parts[$i] = $part;
+                continue;
+            }
+
+            if (!preg_match('#^<([a-z][a-z0-9]*)\b(.*?)(/?)>$#is', $part, $m)) {
+                continue;
+            }
+
+            $tag    = strtolower($m[1]);
+            $attrs  = $m[2];
+            $yellow = [];
+            $red    = [];
+
+            if (preg_match_all('#\s(data-(?!(?:bs-|mce-|mediabox|lightbox|fancybox|toggle|target|parent|dismiss|slide|ride|uk-|caption|src|srcset)\b)[a-z0-9_.:-]+)\s*=#i', $attrs, $d)) {
+                $yellow[] = $t('DATA', implode(', ', array_unique($d[1])));
+            }
+
+            if (preg_match('#class\s*=\s*["\']?[^"\'>]*\bMso|mso-[a-z-]+\s*:#i', $attrs)) {
+                $yellow[] = $t('WORD');
+            }
+
+            if ($tag === 'span' && preg_match('#^(?:\s+(?:data-[a-z0-9_.:-]+|dir|lang|xml:lang|role)\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+))*\s*$#i', $attrs)) {
+                $yellow[] = $t('SPAN');
+            }
+
+            if (preg_match('#\sstyle\s*=\s*("[^"]*"|\'[^\']*\')#i', $attrs, $st) && preg_match($pasted, $st[1])) {
+                $red[] = $t('STYLE', trim($st[1], '"\''));
+            }
+
+            if (preg_match_all('#\s(align|bgcolor|color|face)\s*=#i', $attrs, $o)) {
+                $red[] = $t('ATTR', implode(', ', $o[1]));
+            }
+
+            if (\in_array($tag, ['font', 'center', 'big', 'strike', 'tt', 'marquee', 'blink'], true)) {
+                $red[] = $t('FONT', $tag);
+            }
+
+            if (!$yellow && !$red) {
+                continue;
+            }
+
+            $title     = implode(' · ', array_merge($red, $yellow));
+            $parts[$i] = '<' . $m[1] . ' data-csm="' . ($red ? 'r' : 'y') . '" title="' . htmlspecialchars($title) . '"' . $attrs . $m[3] . '>';
+        }
+
+        $out = implode('', $parts);
+
+        return preg_replace_callback("#\x01(\d+)\x02#", static fn ($m) => $badges[(int) $m[1]], $out);
+    }
+
+    /**
      * Clean the article and save it the normal way (validation, version history, permissions).
      */
     public function apply(int $id): array

@@ -324,6 +324,84 @@
     applyFilter('articles');
   }
 
+  /** Styling for the marked article inside the preview frame. */
+  const SHOW_CSS = `body{font:16px/1.6 Roboto,Arial,sans-serif;color:#1c1c1c;margin:1rem 1.25rem;max-width:60rem}
+    img{max-width:100%;height:auto}
+    .csm{display:inline-block;font:600 12px/1.3 Arial,sans-serif;padding:1px 6px;margin:0 2px;border-radius:3px;vertical-align:middle;cursor:help;white-space:nowrap}
+    .csm-y{background:#ffe066;color:#000;border:1px solid #c99a00}
+    .csm-r{background:#f8d0d0;color:#7a0000;border:1px solid #c62828}
+    .csm-b{background:#d6e9ff;color:#003c7a;border:1px solid #2f6fb5}
+    [data-csm=y]{background-color:#fff3a8!important;outline:2px dashed #c99a00;outline-offset:1px;cursor:help}
+    .csm-now{box-shadow:0 0 0 4px #0d6efd!important}
+    [data-csm=r]{background-color:#fde0e0!important;outline:2px solid #c62828;outline-offset:1px;cursor:help}`;
+
+  /** "Show in article": the article in a pop-up, with the findings marked in colour. */
+  async function showArticle(card) {
+    const id = Number(card.dataset.id);
+    const item = findItem('articles', id);
+    const btn = card.querySelector('.cs-show-open');
+    const label = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.innerHTML = spinner(T('IGNORE_BUSY')); }
+    try {
+      const json = await post('clean', { id, mode: 'show' });
+      const found = item.htmlIssues || {};
+      const legend = [];
+      if (CLEAN_CODES.some((c) => found[c]) || (item.metaInText || {}).total) legend.push(`<li><span class="cs-sw cs-sw-y"></span>${esc(T('SHOW_YELLOW'))}</li>`);
+      if (['style', 'attr', 'font', 'tags'].some((c) => found[c])) legend.push(`<li><span class="cs-sw cs-sw-r"></span>${esc(T('SHOW_RED'))}</li>`);
+      if (found.empty) legend.push(`<li><span class="cs-sw cs-sw-b"></span>${esc(T('SHOW_BLUE'))}</li>`);
+      const cleanable = (item.metaInText || {}).total > 0 || CLEAN_CODES.some((c) => found[c]);
+      const back = document.createElement('div');
+      back.className = 'cs-modal-back';
+      back.innerHTML = `<div class="cs-modal" role="dialog" aria-modal="true" aria-labelledby="cs-modal-h">
+          <div class="cs-modal-head"><h2 id="cs-modal-h">${esc(T('SHOW_HEAD', item.title || ''))}</h2>
+            <button type="button" class="btn-close cs-modal-x" aria-label="${esc(T('SHOW_CLOSE'))}"></button></div>
+          <ul class="cs-modal-legend">${legend.join('')}<li class="cs-modal-hover">${esc(T('SHOW_HOVER'))}</li></ul>
+          <iframe class="cs-modal-frame" sandbox="allow-same-origin" referrerpolicy="no-referrer" title="${esc(T('SHOW'))}"></iframe>
+          <div class="cs-modal-foot">
+            <span class="cs-modal-count me-auto"></span>
+            <button type="button" class="btn btn-outline-primary cs-modal-next" hidden><span class="icon-arrow-down" aria-hidden="true"></span> ${esc(T('SHOW_NEXT'))}</button>
+            ${cleanable ? `<button type="button" class="btn btn-primary cs-modal-clean"><span class="icon-wand" aria-hidden="true"></span> ${esc(T('CLEAN'))}</button>` : ''}
+            <button type="button" class="btn btn-secondary cs-modal-x">${esc(T('SHOW_CLOSE'))}</button></div></div>`;
+      const frame = back.querySelector('iframe');
+      const base = String(json.data.base || '').replace(/"/g, '&quot;');
+      // Sandboxed (no scripts, no same origin) and a strict policy: only images may load.
+      frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src * data:; style-src 'unsafe-inline'">
+        <base href="${base}"><style>${SHOW_CSS}</style></head><body>${json.data.html || ''}</body></html>`;
+      // No scripts run in the frame (sandbox without allow-scripts); the page only scrolls it to each mark.
+      let marks = [];
+      let at = -1;
+      frame.addEventListener('load', () => {
+        const doc = frame.contentDocument;
+        if (!doc) return;
+        marks = [...doc.querySelectorAll('[data-csm], .csm')];
+        back.querySelector('.cs-modal-count').textContent = T('SHOW_COUNT', marks.length);
+        back.querySelector('.cs-modal-next').hidden = marks.length === 0;
+      });
+      const next = () => {
+        if (!marks.length) return;
+        if (at >= 0) marks[at].classList.remove('csm-now');
+        at = (at + 1) % marks.length;
+        marks[at].classList.add('csm-now');
+        marks[at].scrollIntoView({ block: 'center', behavior: 'smooth' });
+        back.querySelector('.cs-modal-count').textContent = T('SHOW_AT', at + 1, marks.length, marks[at].title || '');
+      };
+      const close = () => { back.remove(); document.removeEventListener('keydown', onKey); if (btn) btn.focus(); };
+      const onKey = (e) => { if (e.key === 'Escape') close(); };
+      back.addEventListener('click', (e) => {
+        if (e.target === back || e.target.closest('.cs-modal-x')) close();
+        else if (e.target.closest('.cs-modal-next')) next();
+        else if (e.target.closest('.cs-modal-clean')) { close(); cleanArticle(card, 'preview'); }
+      });
+      document.addEventListener('keydown', onKey);
+      document.body.appendChild(back);
+      back.querySelector('.cs-modal-foot .cs-modal-x').focus();
+    } catch (e) {
+      cardNotice(card, e.message, 'danger');
+    }
+    if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = label; }
+  }
+
   function htmlIssues(item) {
     const found = item.htmlIssues || {};
     return HTML_CODES.filter((code) => found[code]).map((code) => issue(code === 'empty' ? 'info' : 'warn', T(`HTML_${code.toUpperCase()}`, found[code])));
@@ -1087,7 +1165,7 @@
             <span class="cs-label">${esc(T('HTML_LABEL'))} ${helpLink('html-clean')}</span>
             <ul class="cs-html-issues"></ul>
             <span class="cs-html-state"></span>
-            <div class="cs-html-actions"><span class="cs-html-clean"></span><span class="cs-html-ignore"></span></div>
+            <div class="cs-html-actions"><span class="cs-html-show"></span><span class="cs-html-clean"></span><span class="cs-html-ignore"></span></div>
             <div class="cs-clean-panel" hidden></div>
           </div>
         </div>
@@ -1466,6 +1544,9 @@
       card.querySelector('.cs-html-state').innerHTML = icon(shown);
       card.querySelector('.cs-html-ignore').innerHTML = exempt ? '' : isIgnored ? ignoreButton(key, false, true) : bad ? ignoreButton(key, true, true) : '';
       const cleanable = (item.metaInText || {}).total > 0 || CLEAN_CODES.some((code) => (item.htmlIssues || {})[code]);
+      const anyHtml = (item.metaInText || {}).total > 0 || HTML_CODES.some((code) => (item.htmlIssues || {})[code]);
+      card.querySelector('.cs-html-show').innerHTML = anyHtml
+        ? `<button type="button" class="btn btn-sm btn-outline-primary cs-show-open" title="${esc(T('SHOW_TITLE'))}"><span class="icon-search" aria-hidden="true"></span> ${esc(T('SHOW'))}</button>` : '';
       const cleanBox = card.querySelector('.cs-html-clean');
       if (!cleanBox.querySelector('.cs-clean-open[disabled]')) {
         cleanBox.innerHTML = cleanable
@@ -2934,6 +3015,9 @@
 
       const aiRenameBtn = ev.target.closest('.cs-rename-ai');
       if (aiRenameBtn) { aiRename(aiRenameBtn); return; }
+
+      const showBtn = ev.target.closest('.cs-show-open');
+      if (showBtn && !showBtn.disabled) { showArticle(showBtn.closest('.cs-item')); return; }
 
       const cleanBtn = ev.target.closest('.cs-clean-open, .cs-clean-yes, .cs-clean-no, .cs-clean-undo');
       if (cleanBtn && !cleanBtn.disabled) {

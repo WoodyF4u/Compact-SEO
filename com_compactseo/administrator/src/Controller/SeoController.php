@@ -153,6 +153,10 @@ class SeoController extends BaseController
                 return $model->apply($id);
             }
 
+            if ($mode === 'show') {
+                return $model->show($id);
+            }
+
             if ($mode === 'undo') {
                 return $model->undo($id);
             }
