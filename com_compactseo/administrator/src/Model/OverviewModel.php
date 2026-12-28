@@ -220,6 +220,7 @@ class OverviewModel extends BaseDatabaseModel
                 'globalTitle' => (int) ComponentHelper::getParams('com_content')->get('show_title', 1),
                 'textH1'      => $heading['textH1'],
                 'metaInText'  => $this->metaInText($text),
+                'htmlIssues'  => self::htmlIssues($text),
                 'menuItemId'  => $menuByArticle[(int) $row->id] ?? 0,
                 'checkedOut'  => (int) $row->checked_out,
                 'editUrl'     => 'index.php?option=com_content&task=article.edit&id=' . (int) $row->id,
@@ -441,6 +442,14 @@ class OverviewModel extends BaseDatabaseModel
      */
     private function metaInText(string $html): array
     {
+        return self::metaTags($html);
+    }
+
+    /**
+     * Same as metaInText, for other models (Clean up).
+     */
+    public static function metaTags(string $html): array
+    {
         $found = ['total' => 0, 'description' => 0];
 
         // A ">" inside a quoted value does not end the tag.
@@ -457,6 +466,68 @@ class OverviewModel extends BaseDatabaseModel
                 $found['description']++;
             }
         }
+
+        return $found;
+    }
+
+    /**
+     * Code in the article text that does not belong there: what AI tools (Gemini, ChatGPT) and Word
+     * paste along with the text. The text should hold only content and structure; the look comes
+     * from the template's CSS (custom.css included). <meta> tags have their own check (metaInText).
+     *
+     * @return  array  code => number found; only codes that were found
+     */
+    public static function htmlIssues(string $html): array
+    {
+        $found = [];
+        $add   = static function (string $code, int $n) use (&$found): void {
+            if ($n > 0) {
+                $found[$code] = ($found[$code] ?? 0) + $n;
+            }
+        };
+
+        // Inline styles that were pasted along (fonts, rgb() colours, CSS variables, line heights…). What the
+        // editor (JCE) writes itself with its own buttons, such as text-align, float and margin on images,
+        // underline, a colour or a font from its menus, is fine and not counted.
+        preg_match_all('#<[a-z][^>]*\sstyle\s*=\s*("[^"]*"|\'[^\']*\')#i', $html, $styles);
+        $add('style', \count(array_filter($styles[1], static fn ($style) => (bool) preg_match(
+            '#font-family\s*:[^;]*(?:&quot;|"|\'|inherit|initial|system-ui|-apple-system|segoe|google sans)|rgba?\(|hsla?\(|var\(--|--tw-|mso-|line-height|white-space|letter-spacing|word-spacing|-webkit-|box-sizing|font-variant|text-indent|orphans|widows|background-color\s*:\s*(?:transparent|initial|inherit)#i',
+            $style
+        ))));
+
+        // Layout attributes from old HTML: align, bgcolor, color, face.
+        $add('attr', preg_match_all('#<[a-z][^>]*\s(align|bgcolor|color|face)\s*=#i', $html));
+
+        // data-… attributes: left by ChatGPT (data-start, data-end), Gemini (data-path-to-node), Word Online
+        // (data-contrast, data-ccp-props) and editors (data-mce-…). Attributes that make something work stay
+        // allowed: JCE MediaBox and lightboxes, Bootstrap (data-bs-…), UIkit.
+        $add('data', preg_match_all('#\sdata-(?!(?:bs-|mce-|mediabox|lightbox|fancybox|toggle|target|parent|dismiss|slide|ride|uk-|caption|src|srcset)\b)[a-z0-9_.:-]+\s*=(?=[^<]*>)#i', $html));
+
+        // Word: MsoNormal classes, mso- styles, <o:p>, conditional comments, Office namespaces.
+        $add('word', preg_match_all('#class\s*=\s*["\']?Mso|mso-[a-z-]+\s*:|<[a-z]+:[a-z]+\b|<!--\[if|xmlns:#i', $html));
+
+        // Empty wrappers: a span without any attribute, or with only pasted ones (data-…, dir, lang).
+        // A span with a style from the editor (colour, underline) or a class is fine.
+        $add('span', preg_match_all('#<span(?:\s+(?:data-[a-z0-9_.:-]+|dir|lang|xml:lang|role)\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+))*\s*>#i', $html));
+
+        // Elements from old HTML.
+        $add('font', preg_match_all('#<(font|center|big|strike|tt|marquee|blink)\b#i', $html));
+
+        // Page parts that do not belong inside an article.
+        $add('tags', preg_match_all('#<(html|head|body|title|style|link|base)\b#i', $html));
+
+        // HTML comments (not Joomla's own markers).
+        $add('comment', preg_match_all('#<!--(?!\[if)(?!\s*(?:pagebreak|readmore))#i', $html));
+
+        // Invisible characters: zero-width spaces and joiners, word joiner, BOM, soft hyphen.
+        $add('invisible', preg_match_all('/[\x{200B}-\x{200D}\x{2060}\x{FEFF}\x{00AD}]/u', $html) ?: 0);
+
+        // Leftovers of AI chats: source markers and Markdown that was never converted.
+        $plain = html_entity_decode(strip_tags(preg_replace('#<(br|/p|/div|/h[1-6]|/li)\b[^>]*>#i', "\n", $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $add('ai', preg_match_all('/(?::contentReference\[)?oaicite|:contentReference\[(?!oaicite)|\x{3010}\d+[^\x{3011}]*\x{3011}|\[cite(?:_start|_end)?(?::[^\]]*)?\]|\*\*[^*\n]{2,}\*\*|^\s{0,3}#{1,6}\s+\S|^\s*[-*]\s{1,3}\*\*/mu', $plain) ?: 0);
+
+        // Empty paragraphs (<p>&nbsp;</p>) used as spacing: margins belong in CSS. Shown as a tip.
+        $add('empty', preg_match_all('#<p\b[^>]*>(?:\s|&nbsp;|&\#160;|\x{00A0}|<br\s*/?>)*</p>#iu', $html) ?: 0);
 
         return $found;
     }

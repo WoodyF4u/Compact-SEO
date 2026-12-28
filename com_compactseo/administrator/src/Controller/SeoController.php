@@ -138,6 +138,30 @@ class SeoController extends BaseController
     }
 
     /**
+     * Clean up an article text: preview (what would be removed), apply, or undo the last clean-up.
+     */
+    public function clean(): void
+    {
+        $this->respond(function () {
+            $id   = $this->input->post->getInt('id', 0);
+            $mode = $this->input->post->getCmd('mode', 'preview');
+
+            /** @var \CompactSeo\Component\CompactSeo\Administrator\Model\CleanModel $model */
+            $model = $this->getModel('Clean', 'Administrator', ['ignore_request' => true]);
+
+            if ($mode === 'apply') {
+                return $model->apply($id);
+            }
+
+            if ($mode === 'undo') {
+                return $model->undo($id);
+            }
+
+            return $model->preview($id);
+        }, '');
+    }
+
+    /**
      * "In sitemap" on or off for several menu items at once (all items of one menu).
      * The sitemap is rebuilt once at the end.
      */

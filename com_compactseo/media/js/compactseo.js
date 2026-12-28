@@ -266,6 +266,69 @@
     return m.total ? [issue('warn', T('META_IN_TEXT', m.total))] : [];
   }
 
+  /**
+   * Code in the article text that does not belong there (pasted from AI chats or Word).
+   * Empty paragraphs are only a tip; everything else is a warning.
+   */
+  const HTML_CODES = ['ai', 'data', 'word', 'tags', 'invisible', 'comment', 'style', 'attr', 'font', 'span', 'empty'];
+
+  /** What "Clean up" can remove by itself; inline styles, old tags and page parts need a person. */
+  const CLEAN_CODES = ['meta', 'ai', 'data', 'word', 'invisible', 'comment', 'span'];
+
+  const cleanSummary = (removed) => CLEAN_CODES.filter((c) => removed[c]).map((c) => T(`CLEAN_R_${c.toUpperCase()}`, removed[c])).join(', ');
+
+  /** "Clean up" for one article: preview first, then save after a yes; undo while the page is open. */
+  async function cleanArticle(card, mode) {
+    const id = Number(card.dataset.id);
+    const item = findItem('articles', id);
+    const panel = card.querySelector('.cs-clean-panel');
+    const open = card.querySelector('.cs-clean-open');
+    const busy = (btn) => { if (btn) { btn.disabled = true; btn.innerHTML = spinner(T('IGNORE_BUSY')); } };
+    try {
+      if (mode === 'preview') {
+        busy(open);
+        const json = await post('clean', { id, mode: 'preview' });
+        if (!json.data.changed) {
+          panel.hidden = false;
+          panel.innerHTML = `<p class="mb-1">${esc(T('CLEAN_NOTHING'))}</p><button type="button" class="btn btn-sm btn-outline-secondary cs-clean-no">${esc(T('ROR_NO'))}</button>`;
+        } else {
+          panel.hidden = false;
+          panel.innerHTML = `<p class="mb-2">${esc(T('CLEAN_ASK', cleanSummary(json.data.removed)))}</p>
+            <button type="button" class="btn btn-sm btn-primary cs-clean-yes">${esc(T('CLEAN_YES'))}</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary cs-clean-no">${esc(T('ROR_NO'))}</button>`;
+        }
+      } else if (mode === 'apply') {
+        busy(panel.querySelector('.cs-clean-yes'));
+        const json = await post('clean', { id, mode: 'apply' });
+        item.htmlIssues = json.data.issues || {};
+        item.metaInText = json.data.metaInText || {};
+        panel.hidden = false;
+        panel.innerHTML = `<button type="button" class="btn btn-sm btn-outline-secondary cs-clean-undo">${RESET_ICON} ${esc(T('CLEAN_UNDO'))}</button>`;
+        cardNotice(card, json.data.changed ? T('CLEAN_DONE', cleanSummary(json.data.removed)) : T('CLEAN_NOTHING'));
+      } else if (mode === 'undo') {
+        busy(panel.querySelector('.cs-clean-undo'));
+        const json = await post('clean', { id, mode: 'undo' });
+        item.htmlIssues = json.data.issues || {};
+        item.metaInText = json.data.metaInText || {};
+        panel.hidden = true;
+        panel.innerHTML = '';
+        cardNotice(card, T('CLEAN_UNDONE'));
+      }
+    } catch (e) {
+      panel.hidden = false;
+      panel.innerHTML = `<p class="cs-issue cs-error mb-1">${esc(e.message)}</p><button type="button" class="btn btn-sm btn-outline-secondary cs-clean-no">${esc(T('ROR_NO'))}</button>`;
+    }
+    if (open) open.disabled = false;
+    card.querySelector('.cs-html-clean').innerHTML = '';
+    evaluateCard(card);
+    applyFilter('articles');
+  }
+
+  function htmlIssues(item) {
+    const found = item.htmlIssues || {};
+    return HTML_CODES.filter((code) => found[code]).map((code) => issue(code === 'empty' ? 'info' : 'warn', T(`HTML_${code.toUpperCase()}`, found[code])));
+  }
+
   /* ---------- the H1 on the page itself ---------- */
 
   /*
@@ -1020,6 +1083,13 @@
           ${lineHtml({ field: 'meta_description', label: T('META_DESC'), value: item.metaDesc, textarea: true, afterControl: tools(proposeButton(item), 'AI_TITLE') })}
           ${lineHtml({ field: 'alias', label: T('ALIAS'), value: item.alias, afterControl: tools(proposalButton('alias'), '') })}
           ${lineHtml({ field: 'title', label: T('H1_TITLE'), value: item.title, extraControl: titleSelect(item), afterControl: h1FromText(item) ? '' : tools(proposalButton('h1'), 'AI_H1_TITLE') })}
+          <div class="cs-htmlcheck">
+            <span class="cs-label">${esc(T('HTML_LABEL'))} ${helpLink('html-clean')}</span>
+            <ul class="cs-html-issues"></ul>
+            <span class="cs-html-state"></span>
+            <div class="cs-html-actions"><span class="cs-html-clean"></span><span class="cs-html-ignore"></span></div>
+            <div class="cs-clean-panel" hidden></div>
+          </div>
         </div>
       </div>`;
   }
@@ -1379,6 +1449,32 @@
       card.dataset.fileIgnored = bad && ignored.has(key) && !img.system ? '1' : '';
     }
 
+    if (card.dataset.tab === 'articles' && card.querySelector('.cs-htmlcheck')) {
+      const item = findItem('articles', Number(card.dataset.id));
+      const issues = htmlIssues(item || {});
+      const key = `article|${card.dataset.id}|html`;
+      const bad = issues.some((x) => x.level === 'warn' || x.level === 'error');
+      const exempt = bad && !ignored.has(key) && exemptReason('articles', item);
+      const isIgnored = bad && (ignored.has(key) || !!exempt);
+      const list = issues.length ? issues : [issue('ok', T('HTML_CLEAN'))];
+      card.querySelector('.cs-html-issues').innerHTML = list
+        .map((x) => `<li class="cs-issue cs-${isIgnored && x.level !== 'info' ? 'info' : x.level}">${esc(x.text)}</li>`).join('')
+        + (bad ? `<li class="cs-issue cs-info">${esc(T('HTML_HOWTO'))}</li>` : '')
+        + (exempt ? `<li class="cs-issue cs-info"><strong>${esc(T(exempt === 'noindex' ? 'EXEMPT_NOINDEX' : 'EXEMPT_SITEMAP'))}</strong></li>`
+          : isIgnored ? `<li class="cs-issue cs-info"><strong>${esc(T('IGNORED'))}</strong></li>` : '');
+      const shown = isIgnored ? 'ignored' : worst(issues.length ? issues : [issue('ok', '')]);
+      card.querySelector('.cs-html-state').innerHTML = icon(shown);
+      card.querySelector('.cs-html-ignore').innerHTML = exempt ? '' : isIgnored ? ignoreButton(key, false, true) : bad ? ignoreButton(key, true, true) : '';
+      const cleanable = (item.metaInText || {}).total > 0 || CLEAN_CODES.some((code) => (item.htmlIssues || {})[code]);
+      const cleanBox = card.querySelector('.cs-html-clean');
+      if (!cleanBox.querySelector('.cs-clean-open[disabled]')) {
+        cleanBox.innerHTML = cleanable
+          ? `<button type="button" class="btn btn-sm btn-outline-primary cs-clean-open" title="${esc(T('CLEAN_TITLE'))}"><span class="icon-wand" aria-hidden="true"></span> ${esc(T('CLEAN'))}</button>` : '';
+      }
+      levels.push(shown);
+      card.dataset.htmlIgnored = bad && ignored.has(key) ? '1' : '';
+    }
+
     const level = levels.reduce((w, l) => (LEVELS[l] > LEVELS[w] ? l : w), 'ok');
     card.dataset.level = level;
     exemptNote(card);
@@ -1479,7 +1575,7 @@
     cards.forEach(({ card, incomplete }) => {
       const text = card.textContent.toLowerCase() + [...card.querySelectorAll('.cs-value')].map((i) => i.value.toLowerCase()).join(' ');
       const matches = !state.search || text.includes(state.search);
-      const hasIgnored = card.dataset.fileIgnored === '1' || !!card.querySelector('.cs-line.cs-user-ignored');
+      const hasIgnored = card.dataset.fileIgnored === '1' || card.dataset.htmlIgnored === '1' || !!card.querySelector('.cs-line.cs-user-ignored');
       const visible = matches && (filter === 'all'
         || (filter === 'ignored' ? hasIgnored : incomplete)
         || card.querySelector('.cs-dirty') || notices.has(noticeKey(card)));
@@ -2523,7 +2619,7 @@
   /** Is the card in the list with this filter button (all, open, ignored)? */
   function filterMatch(card, filter) {
     if (filter === 'open') return card.dataset.level === 'warn' || card.dataset.level === 'error';
-    if (filter === 'ignored') return !!card.querySelector('.cs-line.cs-user-ignored');
+    if (filter === 'ignored') return card.dataset.fileIgnored === '1' || card.dataset.htmlIgnored === '1' || !!card.querySelector('.cs-line.cs-user-ignored');
     return true;
   }
 
@@ -2838,6 +2934,14 @@
 
       const aiRenameBtn = ev.target.closest('.cs-rename-ai');
       if (aiRenameBtn) { aiRename(aiRenameBtn); return; }
+
+      const cleanBtn = ev.target.closest('.cs-clean-open, .cs-clean-yes, .cs-clean-no, .cs-clean-undo');
+      if (cleanBtn && !cleanBtn.disabled) {
+        const card = cleanBtn.closest('.cs-item');
+        if (cleanBtn.classList.contains('cs-clean-no')) { const panel = card.querySelector('.cs-clean-panel'); panel.hidden = true; panel.innerHTML = ''; return; }
+        cleanArticle(card, cleanBtn.classList.contains('cs-clean-open') ? 'preview' : cleanBtn.classList.contains('cs-clean-yes') ? 'apply' : 'undo');
+        return;
+      }
 
       const resetBtn = ev.target.closest('.cs-ai-reset, .cs-rename-ai-reset');
       if (resetBtn) { if (!resetBtn.disabled) resetAi(resetBtn); return; }

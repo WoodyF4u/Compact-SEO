@@ -229,3 +229,28 @@ mark.cs-diff-ins { background: #c3e6cb; color: #0a3622; padding: 0 .15em; border
 .compactseo .cs-pagecheck[hidden] {
   display: none;
 }
+
+/* "Schone HTML" line of an article: label, findings, state, actions on the right */
+.compactseo .cs-htmlcheck {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr) 1.5rem 6.5rem;
+  grid-template-areas: "label issues state actions" ". panel panel panel";
+  column-gap: .5rem;
+  align-items: start;
+  gap: .25rem .5rem;
+  padding: .45rem .25rem .35rem;
+  border-top: 1px solid var(--template-bg-dark-7, #e9ecef);
+}
+.compactseo .cs-htmlcheck .cs-label { grid-area: label; }
+.compactseo .cs-html-issues { grid-area: issues; list-style: none; padding: 0; margin: 0; }
+.compactseo .cs-html-issues > li { font-size: .85rem; }
+.compactseo .cs-html-state { grid-area: state; }
+.compactseo .cs-html-actions { grid-area: actions; display: flex; flex-direction: column; gap: .35rem; }
+.compactseo .cs-html-actions .btn { width: 100%; }
+.compactseo .cs-html-actions .btn.cs-ignore { text-decoration: none; }
+.compactseo .cs-html-clean:empty, .compactseo .cs-html-ignore:empty { display: none; }
+.compactseo .cs-clean-panel { grid-area: panel; background: #fff8e6; border: 1px solid #e0b04a; border-radius: .3rem; padding: .5rem .75rem; color: #000; }
+.compactseo .cs-clean-panel .cs-reset-icon { width: 1em; height: 1em; fill: currentColor; vertical-align: -.1em; }
+@media (max-width: 767.98px) {
+  .compactseo .cs-htmlcheck { grid-template-columns: minmax(0, 1fr) 1.5rem; grid-template-areas: "label state" "issues issues" "actions actions" "panel panel"; }
+}

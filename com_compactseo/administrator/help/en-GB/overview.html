@@ -138,6 +138,18 @@
 <h2 id="import-route66">Moving from Route 66</h2>
 <p>Route 66 keeps titles and descriptions entered by hand in <code>#__route66_metadata</code>: per article or category (entered in the edit form) or per crawled page. Compact SEO links them to the article, or to the menu item that shows exactly that category or article, or else by address. Route 66 has no redirects to copy. While Route 66 is enabled, it still puts its own title and description into the page.</p>
 
+<h2 id="html-clean">Clean HTML</h2>
+<p>For each article Compact SEO checks whether the text contains code that does not belong there. This mostly happens when you paste text from Gemini, ChatGPT, Copilot or Word: all sorts of invisible things come along. Search engines read this code, the page gets heavier, and styling inside the text overrides your template. Styling belongs in the CSS (for example <code>custom.css</code>), not in each article.</p>
+<ul>
+<li><strong>AI leftovers:</strong> Markdown such as <code>**bold**</code> or <code>## heading</code>, and source markers such as <code>[cite: 2]</code> or <code>oaicite</code>.</li>
+<li><strong>Data attributes:</strong> such as <code>data-start</code> or <code>data-path-to-node</code> from AI chats and <code>data-ccp-props</code> from Word Online. Attributes that do something (JCE MediaBox, Bootstrap) do not count.</li>
+<li><strong>Word code, HTML comments, invisible characters and empty span tags.</strong></li>
+<li><strong>Inline styles, old tags and page parts</strong> (style, link, body) are only reported.</li>
+</ul>
+<p>Styling made by JCE itself (alignment, colour or font from the toolbar, floating image) does not count. Empty paragraphs used as spacing are a tip (blue); the rest is a warning (orange).</p>
+<p><strong>Clean up:</strong> the <em>Clean up</em> button first shows what will be removed. Only after <em>Yes, clean up and save</em> is the article saved, the normal Joomla way (with permissions and version history). Clean up removes pasted meta tags, AI leftovers, data attributes, Word code, comments, invisible characters and empty span tags; Markdown bold becomes normal bold text and a Markdown heading a real heading (never an H1). The text itself stays. Inline styles stay too, because the article could look different; fix those in the editor. <em>Undo clean-up</em> puts the previous text back right away; later you can use <em>Versions</em> in the article.</p>
+<p>Tip: paste as plain text from now on (in JCE: <em>Paste as text</em>, or Ctrl+Shift+V) and style with the editor buttons.</p>
+
 <h2 id="dashboard">Notification on the dashboard</h2>
 <p>On the Joomla administrator dashboard, <em>Notifications</em> (next to Joomla, extensions and backup) now also shows <strong>SEO</strong>: green “SEO is up to date” when all published menu items and articles and all images are complete, red “SEO not up to date” with the number of incomplete items. Unpublished menu items and articles never count here, also when you show them in Compact SEO. A click opens Compact SEO.</p>
 <p>Like the other notifications, Compact SEO checks this each time the dashboard loads: first “Checking SEO …” appears briefly, then the result. The checks themselves are the same as in this screen; it all runs in the background. It can be switched off in Extensions › Plugins, “Quick Icon - Compact SEO”.</p>

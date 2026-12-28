@@ -236,6 +236,19 @@ class SaveModel extends BaseDatabaseModel
     }
 
     /**
+     * Save a new article text (Clean up in Compact SEO), the same way as the alt texts: through the
+     * com_content model, so permissions, check-out, validation and version history apply.
+     */
+    public function saveArticleText(int $id, string $html): void
+    {
+        [$model, $data] = $this->loadArticle($id);
+
+        $data['articletext'] = $html;
+
+        $this->validateAndSave($model, $data, 'com_content', '#__content', $id, ['introtext', 'fulltext']);
+    }
+
+    /**
      * Load an article through the com_content model and check the edit permission.
      *
      * @return  array  [model, data]

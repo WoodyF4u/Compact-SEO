@@ -138,6 +138,18 @@
 <h2 id="import-route66">Overstappen van Route 66</h2>
 <p>Route 66 bewaart zelf ingevulde titels en omschrijvingen in <code>#__route66_metadata</code>: per artikel of categorie (ingevuld in het bewerkscherm) of per gecrawlde pagina. Compact SEO koppelt ze aan het artikel, of aan het menu-item dat precies die categorie of dat artikel toont, of anders via het adres. Route 66 heeft geen omleidingen om over te zetten. Zolang Route 66 aanstaat, zet het zijn eigen titel en omschrijving nog in de pagina.</p>
 
+<h2 id="html-clean">Schone HTML</h2>
+<p>Bij elk artikel kijkt Compact SEO of de tekst code bevat die er niet in hoort. Dat gebeurt vooral als u tekst plakt uit Gemini, ChatGPT, Copilot of Word: dan komt er onzichtbaar van alles mee. Zoekmachines lezen die code, de pagina wordt zwaarder en opmaak in de tekst gaat voor de opmaak van uw template. Opmaak hoort in de CSS (bijvoorbeeld <code>custom.css</code>), niet in elk artikel apart.</p>
+<ul>
+<li><strong>AI-restanten:</strong> Markdown zoals <code>**vet**</code> of <code>## kop</code>, en bronverwijzingen zoals <code>[cite: 2]</code> of <code>oaicite</code>.</li>
+<li><strong>Data-attributen:</strong> zoals <code>data-start</code> of <code>data-path-to-node</code> uit AI-chats en <code>data-ccp-props</code> uit Word Online. Attributen die iets doen (MediaBox van JCE, Bootstrap) tellen niet mee.</li>
+<li><strong>Word-code, HTML-commentaar, onzichtbare tekens en lege span-tags.</strong></li>
+<li><strong>Inline opmaak, oude tags en paginadelen</strong> (style, link, body) worden alleen gemeld.</li>
+</ul>
+<p>Opmaak die JCE zelf maakt (uitlijnen, kleur of lettertype uit de werkbalk, zwevende afbeelding) telt niet mee. Lege alinea's als witruimte zijn een tip (blauw), de rest is een waarschuwing (oranje).</p>
+<p><strong>Opschonen:</strong> met de knop <em>Opschonen</em> ziet u eerst wat er weggaat. Pas na <em>Ja, opschonen en opslaan</em> wordt het artikel opgeslagen, op de gewone manier van Joomla (met rechten en versiegeschiedenis). Opschonen haalt meegeplakte meta-tags, AI-restanten, data-attributen, Word-code, commentaar, onzichtbare tekens en lege span-tags weg; Markdown-vet wordt gewone vette tekst en een Markdown-kop een echte kop (nooit een H1). De tekst zelf blijft staan. Inline opmaak blijft ook staan, omdat het artikel er anders uit kan gaan zien; die past u in de editor zelf aan. Met <em>Opschonen terugdraaien</em> zet u de vorige tekst meteen terug; later kan dat via <em>Versies</em> in het artikel.</p>
+<p>Tip: plak voortaan als platte tekst (in JCE: <em>Plakken als tekst</em>, of Ctrl+Shift+V) en maak de opmaak met de knoppen van de editor.</p>
+
 <h2 id="dashboard">Melding op het dashboard</h2>
 <p>Op het beheerdashboard van Joomla staat bij <em>Meldingen</em> (naast Joomla, extensies en back-up) ook <strong>SEO</strong>: groen “SEO is up-to-date” als alle gepubliceerde menu-items en artikelen en alle afbeeldingen volledig zijn, rood “SEO niet up-to-date” met het aantal onvolledige items. Gedepubliceerde menu-items en artikelen tellen hier nooit mee, ook niet als u ze in Compact SEO wel toont. Een klik opent Compact SEO.</p>
 <p>Net als bij de andere meldingen controleert Compact SEO dit elke keer dat het dashboard laadt: eerst staat er even “SEO controleren …”, daarna de uitkomst. De controles zelf zijn dezelfde als in dit scherm; alles loopt op de achtergrond. Uitzetten kan bij Extensies › Plugins, “Snelkoppeling - Compact SEO”.</p>
