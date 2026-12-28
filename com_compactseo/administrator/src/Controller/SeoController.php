@@ -150,7 +150,11 @@ class SeoController extends BaseController
             $model = $this->getModel('Clean', 'Administrator', ['ignore_request' => true]);
 
             if ($mode === 'apply') {
-                return $model->apply($id);
+                return $model->apply($id, $this->input->post->getBool('first', true));
+            }
+
+            if ($mode === 'fix') {
+                return $model->fixOne($id, $this->input->post->getInt('finding', -1), $this->input->post->getAlnum('hash', ''), $this->input->post->getBool('first', false));
             }
 
             if ($mode === 'show') {

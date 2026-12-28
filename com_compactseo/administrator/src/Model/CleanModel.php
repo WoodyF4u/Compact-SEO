@@ -11,26 +11,31 @@ namespace CompactSeo\Component\CompactSeo\Administrator\Model;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\Model\BaseDatabaseModel;
+use Joomla\CMS\Uri\Uri;
 
 \defined('_JEXEC') or die;
 
 /**
- * "Clean up" for an article text: removes what AI chats and Word paste along with the text.
+ * "Clean HTML" for an article text: finds what AI chats and Word paste along with the text, shows each
+ * finding on its own (in the "Show in article" window) and can remove one finding or all of them.
  *
- * Removed: <meta> tags, AI source markers, Markdown (turned into <strong> and headings), pasted data-… attributes,
- * Word code, invisible characters, HTML comments and empty <span> wrappers. Left alone: the text itself,
- * inline styles (the article could look different) and everything the editor (JCE) makes itself.
- * The previous text is kept in the session, so the clean-up can be undone.
+ * Every finding knows its exact place in the text (byte offsets) and how to repair it, so one finding
+ * can be cleaned without touching anything else. Colours: yellow = "Clean up all" removes it,
+ * red = only on request (it changes how the article looks), blue = tip (empty lines).
+ * The previous text is kept in the session, so a clean-up can be undone.
  */
 class CleanModel extends BaseDatabaseModel
 {
     /** data-… attributes that make something work (JCE MediaBox, Bootstrap, lightboxes) stay. */
-    private const KEEP_DATA = '#^data-(?:bs-|mce-|mediabox|lightbox|fancybox|toggle|target|parent|dismiss|slide|ride|uk-|caption|src|srcset)#i';
+    private const KEEP_DATA = '#^data-(?:bs-|mce-|mediabox|lightbox|fancybox|toggle|target|parent|dismiss|slide|ride|uk-|caption|src|srcset)\b#i';
+
+    /** Inline styles that were pasted along; what JCE writes with its own buttons does not match. */
+    private const PASTED_STYLE = '#font-family\s*:[^;]*(?:&quot;|"|\'|inherit|initial|system-ui|-apple-system|segoe|google sans)|rgba?\(|hsla?\(|var\(--|--tw-|mso-|line-height|white-space|letter-spacing|word-spacing|-webkit-|box-sizing|font-variant|text-indent|orphans|widows|background-color\s*:\s*(?:transparent|initial|inherit)#i';
+
+    private const OLD_TAGS = ['font', 'center', 'big', 'strike', 'tt', 'marquee', 'blink'];
 
     /**
-     * What a clean-up would change, without saving anything.
-     *
-     * @return  array  ['removed' => code => count, 'changed' => bool]
+     * What "Clean up all" would change, without saving anything.
      */
     public function preview(int $id): array
     {
@@ -41,118 +46,9 @@ class CleanModel extends BaseDatabaseModel
     }
 
     /**
-     * The article text with every finding marked, for the "Show in article" window. Yellow = Clean up
-     * removes it, red = fix by hand, blue = tip. Things nobody can see (comments, meta tags, invisible
-     * characters, empty paragraphs) get a small label in the text. The page shows it in a sandboxed frame.
+     * "Clean up all": every yellow finding, saved the normal way (validation, version history, permissions).
      */
-    public function show(int $id): array
-    {
-        return ['html' => $this->highlight($this->articleText($id)), 'base' => \Joomla\CMS\Uri\Uri::root()];
-    }
-
-    public function highlight(string $html): string
-    {
-        $badges = [];
-        $badge  = static function (string $colour, string $label, string $title = '') use (&$badges): string {
-            $badges[] = '<span class="csm csm-' . $colour . '" title="' . htmlspecialchars($title !== '' ? $title : $label) . '">'
-                . htmlspecialchars($label) . '</span>';
-
-            return "\x01" . (\count($badges) - 1) . "\x02";
-        };
-        $t = static fn (string $key, ...$args) => $args ? Text::sprintf('COM_COMPACTSEO_MARK_' . $key, ...$args) : Text::_('COM_COMPACTSEO_MARK_' . $key);
-
-        $out = $html;
-
-        // Empty paragraphs used as spacing.
-        $out = preg_replace_callback('#<p\b[^>]*>(?:\s|&nbsp;|&\#160;|\x{00A0}|<br\s*/?>)*</p>#iu', static fn () => '<p>' . $badge('b', $t('EMPTY'), $t('EMPTY_TITLE')) . '</p>', $out);
-
-        // Hidden comments, a run of them as one label (Gemini leaves hundreds of empty ones).
-        $out = preg_replace_callback('#(?:<!--(?!\s*(?:pagebreak|readmore)).*?-->\s*)+#s', static function ($m) use ($badge, $t) {
-            $n = preg_match_all('#<!--#', $m[0]);
-
-            $text = trim(preg_replace('/\s+/u', ' ', mb_substr(strip_tags(str_replace(['<!--', '-->'], ' ', $m[0])), 0, 150)));
-
-            return $badge('y', $n > 1 ? $t('COMMENTS', $n) : $t('COMMENT'), $t('COMMENT_TITLE') . ($text !== '' ? ' “' . $text . '”' : ''));
-        }, $out);
-
-        // Page parts: style and title blocks, meta, link, base, html/head/body.
-        $out = preg_replace_callback('#<(style|title)\b[^>]*>.*?</\1\s*>#is', static fn ($m) => $badge('r', $t('TAG', strtolower($m[1])), $t('TAG_TITLE')), $out);
-        $out = preg_replace_callback('#<meta\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>#i', static function ($m) use ($badge, $t) {
-            $colour = preg_match('#\sitemprop\s*=#i', $m[0]) ? null : 'y';
-
-            return $colour ? $badge('y', $t('META'), $t('META_TITLE')) : $m[0];
-        }, $out);
-        $out = preg_replace_callback('#</?(html|head|body|link|base)\b[^>]*>#i', static fn ($m) => $m[0][1] === '/' ? '' : $badge('r', $t('TAG', strtolower($m[1])), $t('TAG_TITLE')), $out);
-
-        // Office tags such as <o:p>.
-        $out = preg_replace_callback('#</?[a-z]+:[a-z]+\b[^>]*>#i', static fn ($m) => $m[0][1] === '/' ? '' : $badge('y', $t('WORD_TAG'), $t('WORD')), $out);
-
-        $pasted = '#font-family\s*:[^;]*(?:&quot;|"|\'|inherit|initial|system-ui|-apple-system|segoe|google sans)|rgba?\(|hsla?\(|var\(--|--tw-|mso-|line-height|white-space|letter-spacing|word-spacing|-webkit-|box-sizing|font-variant|text-indent|orphans|widows|background-color\s*:\s*(?:transparent|initial|inherit)#i';
-        $parts  = preg_split('#(<[^>]*>)#', $out, -1, PREG_SPLIT_DELIM_CAPTURE);
-
-        foreach ($parts as $i => $part) {
-            if ($part === '') {
-                continue;
-            }
-
-            if ($part[0] !== '<') {
-                // Text: AI markers, Markdown, invisible characters.
-                $part = preg_replace_callback('/:contentReference\[oaicite:\d+\](?:\{index=\d+\})?|\x{3010}\d+[^\x{3011}]*\x{3011}|\[cite(?:_start|_end)?(?::[^\]]*)?\]|\*\*|^\s*\#{1,6}\s/u', static fn ($m) => $badge('y', trim($m[0]), $t('AI')), $part);
-                $part = preg_replace_callback('/[\x{200B}-\x{200D}\x{2060}\x{FEFF}\x{00AD}]/u', static fn () => $badge('y', '·', $t('INVISIBLE')), $part);
-                $parts[$i] = $part;
-                continue;
-            }
-
-            if (!preg_match('#^<([a-z][a-z0-9]*)\b(.*?)(/?)>$#is', $part, $m)) {
-                continue;
-            }
-
-            $tag    = strtolower($m[1]);
-            $attrs  = $m[2];
-            $yellow = [];
-            $red    = [];
-
-            if (preg_match_all('#\s(data-(?!(?:bs-|mce-|mediabox|lightbox|fancybox|toggle|target|parent|dismiss|slide|ride|uk-|caption|src|srcset)\b)[a-z0-9_.:-]+)\s*=#i', $attrs, $d)) {
-                $yellow[] = $t('DATA', implode(', ', array_unique($d[1])));
-            }
-
-            if (preg_match('#class\s*=\s*["\']?[^"\'>]*\bMso|mso-[a-z-]+\s*:#i', $attrs)) {
-                $yellow[] = $t('WORD');
-            }
-
-            if ($tag === 'span' && preg_match('#^(?:\s+(?:data-[a-z0-9_.:-]+|dir|lang|xml:lang|role)\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+))*\s*$#i', $attrs)) {
-                $yellow[] = $t('SPAN');
-            }
-
-            if (preg_match('#\sstyle\s*=\s*("[^"]*"|\'[^\']*\')#i', $attrs, $st) && preg_match($pasted, $st[1])) {
-                $red[] = $t('STYLE', trim($st[1], '"\''));
-            }
-
-            if (preg_match_all('#\s(align|bgcolor|color|face)\s*=#i', $attrs, $o)) {
-                $red[] = $t('ATTR', implode(', ', $o[1]));
-            }
-
-            if (\in_array($tag, ['font', 'center', 'big', 'strike', 'tt', 'marquee', 'blink'], true)) {
-                $red[] = $t('FONT', $tag);
-            }
-
-            if (!$yellow && !$red) {
-                continue;
-            }
-
-            $title     = implode(' · ', array_merge($red, $yellow));
-            $parts[$i] = '<' . $m[1] . ' data-csm="' . ($red ? 'r' : 'y') . '" title="' . htmlspecialchars($title) . '"' . $attrs . $m[3] . '>';
-        }
-
-        $out = implode('', $parts);
-
-        return preg_replace_callback("#\x01(\d+)\x02#", static fn ($m) => $badges[(int) $m[1]], $out);
-    }
-
-    /**
-     * Clean the article and save it the normal way (validation, version history, permissions).
-     */
-    public function apply(int $id): array
+    public function apply(int $id, bool $first = true): array
     {
         $html = $this->articleText($id);
         [$clean, $removed] = $this->clean($html);
@@ -162,9 +58,55 @@ class CleanModel extends BaseDatabaseModel
         }
 
         $this->saveText($id, $clean);
-        Factory::getApplication()->getSession()->set('compactseo.clean.' . $id, $html);
 
-        return ['removed' => $removed, 'changed' => true] + $this->state($this->articleText($id));
+        if ($first) {
+            Factory::getApplication()->getSession()->set('compactseo.clean.' . $id, $html);
+        }
+
+        $new = $this->articleText($id);
+
+        return ['removed' => $removed, 'changed' => true] + $this->view($new) + $this->state($new);
+    }
+
+    /**
+     * The article with every finding marked, plus the list of findings, for the "Show in article" window.
+     */
+    public function show(int $id): array
+    {
+        $html = $this->articleText($id);
+
+        return $this->view($html) + $this->state($html);
+    }
+
+    /**
+     * Clean one finding (by its number in the list the window got) and return the new view.
+     *
+     * @param   string  $hash   md5 of the text the window showed; refused if the article changed since.
+     * @param   bool    $first  First change in this window: keep the text from before for "Undo".
+     */
+    public function fixOne(int $id, int $finding, string $hash, bool $first): array
+    {
+        $html = $this->articleText($id);
+
+        if (!hash_equals(md5($html), $hash)) {
+            throw new \RuntimeException(Text::_('COM_COMPACTSEO_CLEAN_CHANGED'));
+        }
+
+        $all = $this->findings($html);
+
+        if (!isset($all[$finding]) || !$all[$finding]['ranges']) {
+            throw new \RuntimeException(Text::_('COM_COMPACTSEO_CLEAN_CHANGED'));
+        }
+
+        $this->saveText($id, $this->applyRanges($html, $all[$finding]['ranges']));
+
+        if ($first) {
+            Factory::getApplication()->getSession()->set('compactseo.clean.' . $id, $html);
+        }
+
+        $new = $this->articleText($id);
+
+        return $this->view($new) + $this->state($new);
     }
 
     /**
@@ -182,7 +124,409 @@ class CleanModel extends BaseDatabaseModel
         $this->saveText($id, $old);
         $session->set('compactseo.clean.' . $id, null);
 
-        return $this->state($this->articleText($id));
+        $new = $this->articleText($id);
+
+        return $this->view($new) + $this->state($new);
+    }
+
+    /**
+     * "Clean up all" on a text: every yellow finding.
+     *
+     * @return  array  [clean html, removed: type => count]
+     */
+    public function clean(string $html): array
+    {
+        $ranges  = [];
+        $removed = [];
+
+        foreach ($this->findings($html) as $f) {
+            if ($f['auto'] === null) {
+                continue;
+            }
+
+            array_push($ranges, ...$f['auto']);
+
+            if ($f['list']) {
+                $removed[$f['type']] = ($removed[$f['type']] ?? 0) + $f['count'];
+            }
+        }
+
+        return [$ranges ? $this->applyRanges($html, $ranges) : $html, $removed];
+    }
+
+    /**
+     * The marked text (shown in a sandboxed frame) and the findings for the list beside it.
+     */
+    public function view(string $html): array
+    {
+        $findings = $this->findings($html);
+        $edits    = [];
+        $list     = [];
+
+        foreach ($findings as $n => $f) {
+            foreach ($f['show'] as [$offset, $length, $kind, $label]) {
+                $edits[] = [$offset, $length, $kind === 'tag'
+                    ? preg_replace('#^<([a-z][a-z0-9]*)#i', '<$1 data-csm="' . $f['colour'] . '" data-csid="' . $n . '"', substr($html, $offset, $length), 1)
+                    : ($kind === 'p' ? '<p>' : '') . '<span class="csm csm-' . $f['colour'] . '" data-csid="' . $n . '">' . htmlspecialchars($label) . '</span>' . ($kind === 'p' ? '</p>' : '')];
+            }
+
+            if ($f['list']) {
+                $list[] = [
+                    'id'     => $n,
+                    'type'   => $f['type'],
+                    'colour' => $f['colour'],
+                    'label'  => $f['label'],
+                    'info'   => $f['info'],
+                    'detail' => $f['detail'],
+                    'fix'    => $f['ranges'] ? $f['button'] : '',
+                ];
+            }
+        }
+
+        return [
+            'html'     => $this->applyRanges($html, $edits),
+            'findings' => $list,
+            'hash'     => md5($html),
+            'base'     => Uri::root(),
+        ];
+    }
+
+    /**
+     * All findings in a text, in reading order.
+     *
+     * Each finding: type, colour (y, r, b), label (short), info (what it is and what to do), detail (the
+     * code itself or the text of a note), count, ranges (repair: [offset, length, replacement]), auto (the
+     * repair "Clean up all" uses, null = not part of it), show (how to mark it), list (shown in the list).
+     */
+    public function findings(string $html): array
+    {
+        $t = static fn (string $key, ...$args) => $args ? Text::sprintf('COM_COMPACTSEO_MARK_' . $key, ...$args) : Text::_('COM_COMPACTSEO_MARK_' . $key);
+
+        preg_match_all('#<!--.*?-->|<(style|title|script)\b[^>]*>.*?</\1\s*>|<[^>]*>|[^<]+|<#is', $html, $m, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        $tokens = array_map(static fn ($x) => [$x[0][0], $x[0][1]], $m);
+        $count  = \count($tokens);
+        $found  = [];
+        $stack  = [];
+        $skipText = [];
+
+        $add = static function (array $f) use (&$found): int {
+            $f += ['count' => 1, 'detail' => '', 'list' => true, 'button' => 'CLEAN_ONE'];
+            if (!\array_key_exists('auto', $f)) {
+                $f['auto'] = $f['colour'] === 'y' ? $f['ranges'] : null;
+            }
+            $found[] = $f;
+
+            return \count($found) - 1;
+        };
+        $whole = static fn (array $tok, string $kind, string $label) => [[$tok[1], \strlen($tok[0]), $kind, $label]];
+        $short = static fn (string $s, int $max = 300) => mb_strlen($s) > $max ? mb_substr($s, 0, $max) . ' …' : $s;
+
+        for ($i = 0; $i < $count; $i++) {
+            [$text, $offset] = $tokens[$i];
+
+            // HTML comments: a run of them (with only white space between) is one finding.
+            if (str_starts_with($text, '<!--')) {
+                if (preg_match('#^<!--\s*(?:pagebreak|readmore)#i', $text)) {
+                    continue;
+                }
+
+                $j     = $i;
+                $notes = [];
+                $n     = 0;
+
+                for ($k = $i; $k < $count; $k++) {
+                    $tk = $tokens[$k][0];
+
+                    if (str_starts_with($tk, '<!--') && !preg_match('#^<!--\s*(?:pagebreak|readmore)#i', $tk)) {
+                        $n++;
+                        $j    = $k;
+                        $note = trim(preg_replace('/\s+/u', ' ', substr($tk, 4, -3)));
+                        if ($note !== '' && !\in_array($note, $notes, true)) {
+                            $notes[] = $note;
+                        }
+                    } elseif (!($tk !== '' && $tk[0] !== '<' && trim($tk) === '')) {
+                        break;
+                    }
+                }
+
+                $end   = $tokens[$j][1] + \strlen($tokens[$j][0]);
+                $range = [[$offset, $end - $offset, '']];
+                $add([
+                    'type' => 'comment', 'colour' => 'y', 'count' => $n,
+                    'label'  => $n > 1 ? $t('COMMENTS', $n) : $t('COMMENT'),
+                    'info'   => $t('COMMENT_TITLE'),
+                    'detail' => $notes ? $short(implode(' | ', $notes)) : $t('COMMENT_EMPTY'),
+                    'ranges' => $range, 'show' => [[$offset, $end - $offset, 'badge', $n > 1 ? $t('COMMENTS', $n) : $t('COMMENT')]],
+                ]);
+                $i = $j;
+                continue;
+            }
+
+            if ($text[0] === '<' && preg_match('#^<(style|title|script)\b#i', $text, $b) && preg_match('#</' . $b[1] . '\s*>$#i', $text)) {
+                if (strtolower($b[1]) !== 'script') {
+                    $add(['type' => 'tags', 'colour' => 'r', 'label' => $t('TAG', strtolower($b[1])), 'info' => $t('TAG_TITLE'),
+                        'detail' => $short($text), 'ranges' => [[$offset, \strlen($text), '']], 'show' => $whole($tokens[$i], 'badge', $t('TAG', strtolower($b[1])))]);
+                }
+                continue;
+            }
+
+            // Text: AI markers, Markdown bold, invisible characters.
+            if ($text[0] !== '<') {
+                $this->textFindings($text, $offset, $skipText[$i] ?? 0, $add, $t);
+                continue;
+            }
+
+            if (!preg_match('#^<(/?)([a-z][a-z0-9]*(?::[a-z0-9]+)?)\b(.*?)(/?)>$#is', $text, $tag)) {
+                continue;
+            }
+
+            $closing = $tag[1] === '/';
+            $name    = strtolower($tag[2]);
+            $attrs   = $tag[3];
+
+            // Office tags such as <o:p></o:p>: an empty pair is one finding.
+            if (str_contains($name, ':')) {
+                $len = \strlen($text);
+                if (!$closing && isset($tokens[$i + 1]) && preg_match('#^</' . preg_quote($tag[2], '#') . '\s*>$#i', $tokens[$i + 1][0])) {
+                    $len = $tokens[$i + 1][1] + \strlen($tokens[$i + 1][0]) - $offset;
+                    $i++;
+                }
+                $add(['type' => 'word', 'colour' => 'y', 'label' => $t('WORD_TAG'), 'info' => $t('WORD'), 'detail' => $short(substr($html, $offset, $len)),
+                    'ranges' => [[$offset, $len, '']], 'show' => [[$offset, $len, 'badge', $t('WORD_TAG')]], 'list' => !$closing]);
+                continue;
+            }
+
+            if ($closing) {
+                if (\in_array($name, ['html', 'head', 'body'], true)) {
+                    $add(['type' => 'tags', 'colour' => 'r', 'label' => '', 'info' => '', 'ranges' => [[$offset, \strlen($text), '']], 'show' => [], 'list' => false]);
+                } elseif (!empty($stack[$name])) {
+                    $open = array_pop($stack[$name]);
+                    if ($open !== null) {
+                        $found[$open]['ranges'][] = [$offset, \strlen($text), ''];
+                        if ($found[$open]['auto'] !== null && $found[$open]['auto'][0][2] === '') {
+                            $found[$open]['auto'][] = [$offset, \strlen($text), ''];
+                        }
+                    }
+                }
+                continue;
+            }
+
+            if ($name === 'meta') {
+                if (!preg_match('#\sitemprop\s*=#i', $attrs)) {
+                    $add(['type' => 'meta', 'colour' => 'y', 'label' => $t('META'), 'info' => $t('META_TITLE'), 'detail' => $short($text),
+                        'ranges' => [[$offset, \strlen($text), '']], 'show' => $whole($tokens[$i], 'badge', $t('META'))]);
+                }
+                continue;
+            }
+
+            if (\in_array($name, ['html', 'head', 'body', 'link', 'base'], true)) {
+                $add(['type' => 'tags', 'colour' => 'r', 'label' => $t('TAG', $name), 'info' => $t('TAG_TITLE'), 'detail' => $short($text),
+                    'ranges' => [[$offset, \strlen($text), '']], 'show' => $whole($tokens[$i], 'badge', $t('TAG', $name))]);
+                continue;
+            }
+
+            if ($name === 'p') {
+                // Empty paragraph used as spacing: <p>&nbsp;</p>.
+                $k = $i + 1;
+                while ($k < $count && (preg_match('#^<br\s*/?>$#i', $tokens[$k][0]) || ($tokens[$k][0][0] !== '<' && preg_match('/^(?:\s|&nbsp;|&#160;|\x{00A0})*$/u', $tokens[$k][0])))) {
+                    $k++;
+                }
+                if ($k < $count && preg_match('#^</p\s*>$#i', $tokens[$k][0])) {
+                    $end = $tokens[$k][1] + \strlen($tokens[$k][0]);
+                    $add(['type' => 'empty', 'colour' => 'b', 'label' => $t('EMPTY'), 'info' => $t('EMPTY_TITLE'), 'auto' => null,
+                        'ranges' => [[$offset, $end - $offset, '']], 'show' => [[$offset, $end - $offset, 'p', $t('EMPTY')]]]);
+                    $i = $k;
+                    continue;
+                }
+
+                // Markdown heading: <p>## Heading</p> becomes <h2>Heading</h2> (never an H1).
+                if (isset($tokens[$i + 1]) && $tokens[$i + 1][0][0] !== '<' && preg_match('/^(\s*)(#{1,6})[ \t]+/u', $tokens[$i + 1][0], $h)) {
+                    for ($k = $i + 2; $k < $count && !preg_match('#^</?p\b#i', $tokens[$k][0]); $k++);
+                    if ($k < $count && preg_match('#^</p\s*>$#i', $tokens[$k][0])) {
+                        $level = max(2, \strlen($h[2]));
+                        $hashAt = $tokens[$i + 1][1] + \strlen($h[1]);
+                        $add(['type' => 'ai', 'colour' => 'y', 'label' => $h[2], 'info' => $t('AI_HEADING', $level), 'detail' => $short(trim(strip_tags($tokens[$i + 1][0]))),
+                            'ranges' => [[$offset, \strlen($text), '<h' . $level . '>'], [$hashAt, \strlen($h[0]) - \strlen($h[1]), ''], [$tokens[$k][1], \strlen($tokens[$k][0]), '</h' . $level . '>']],
+                            'show' => [[$hashAt, \strlen($h[2]), 'badge', $h[2]]]]);
+                        $skipText[$i + 1] = \strlen($h[0]);
+                        continue;
+                    }
+                }
+            }
+
+            // Attributes: pasted data-…, Word classes and styles, pasted inline styles, old layout attributes.
+            $yellow = [];
+            $red    = [];
+            $auto   = $attrs;
+            $full   = $attrs;
+
+            $dropData = static function (string $a) use (&$yellow, $t): string {
+                return preg_replace_callback('#\s(data-[a-z0-9_.:-]+)(\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+))?#i', static function ($d) use (&$yellow) {
+                    if (preg_match(self::KEEP_DATA, $d[1])) {
+                        return $d[0];
+                    }
+                    $yellow['data'][] = $d[1];
+
+                    return '';
+                }, $a);
+            };
+            $auto = $dropData($auto);
+            $data = $yellow['data'] ?? [];
+            $full = preg_replace_callback('#\s(data-[a-z0-9_.:-]+)(\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+))?#i', static fn ($d) => preg_match(self::KEEP_DATA, $d[1]) ? $d[0] : '', $full);
+
+            $dropMso = static function (string $a) use (&$yellow): string {
+                $a = preg_replace_callback('#\sclass\s*=\s*("([^"]*)"|\'([^\']*)\')#i', static function ($c) use (&$yellow) {
+                    $classes = preg_split('/\s+/', trim($c[2] !== '' ? $c[2] : ($c[3] ?? '')), -1, PREG_SPLIT_NO_EMPTY);
+                    $keep    = array_filter($classes, static fn ($x) => stripos($x, 'Mso') !== 0);
+                    if (\count($keep) === \count($classes)) {
+                        return $c[0];
+                    }
+                    $yellow['word'] = true;
+
+                    return $keep ? ' class="' . implode(' ', $keep) . '"' : '';
+                }, $a);
+
+                return preg_replace_callback('#\sstyle\s*=\s*("([^"]*)"|\'([^\']*)\')#i', static function ($s) use (&$yellow) {
+                    $style = $s[2] !== '' ? $s[2] : ($s[3] ?? '');
+                    $new   = preg_replace('#(?:^|;)\s*mso-[a-z-]+\s*:[^;]*#i', '', $style, -1, $n);
+                    if (!$n) {
+                        return $s[0];
+                    }
+                    $yellow['word'] = true;
+                    $new = trim($new, ' ;');
+
+                    return $new === '' ? '' : ' style="' . $new . '"';
+                }, $a);
+            };
+            $auto = $dropMso($auto);
+            $full = $dropMso($full);
+
+            if (preg_match('#\sstyle\s*=\s*("([^"]*)"|\'([^\']*)\')#i', $attrs, $st) && preg_match(self::PASTED_STYLE, preg_replace('#mso-[a-z-]+\s*:[^;"\']*#i', '', $st[1]))) {
+                $red['style'] = trim($st[1], '"\'');
+                $full         = preg_replace('#\sstyle\s*=\s*("[^"]*"|\'[^\']*\')#i', '', $full);
+            }
+
+            if (preg_match_all('#\s(align|bgcolor|color|face)\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)#i', $attrs, $o)) {
+                $red['attr'] = implode(', ', array_unique(array_map('strtolower', $o[1])));
+                $full        = preg_replace('#\s(?:align|bgcolor|color|face)\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)#i', '', $full);
+            }
+
+            $unwrap = false;
+            if ($name === 'span' && preg_match('#^(?:\s+(?:data-[a-z0-9_.:-]+|dir|lang|xml:lang|role)\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+))*\s*$#i', $attrs)) {
+                $unwrap = true;
+                $yellow['span'] = true;
+            }
+            if (\in_array($name, self::OLD_TAGS, true)) {
+                $unwrap = true;
+                $red['font'] = $name;
+            }
+
+            $index = null;
+
+            if ($yellow || $red) {
+                $type   = $red ? array_key_first($red) : array_key_first($yellow);
+                $info   = [];
+                foreach ($red as $code => $what) {
+                    $info[] = $t(strtoupper($code), $what);
+                }
+                if ($data && !$unwrap) {
+                    $info[] = $t('DATA', implode(', ', array_unique($data)));
+                }
+                if (!empty($yellow['word'])) {
+                    $info[] = $t('WORD');
+                }
+                if ($unwrap && !empty($yellow['span'])) {
+                    $info[] = $t('SPAN');
+                }
+
+                $rebuilt = static fn (string $a) => '<' . $tag[2] . $a . $tag[4] . '>';
+                $ranges  = [[$offset, \strlen($text), $unwrap ? '' : $rebuilt($full)]];
+                $autoFix = null;
+
+                if ($yellow) {
+                    $autoFix = $unwrap && empty($red) ? [[$offset, \strlen($text), '']] : [[$offset, \strlen($text), $rebuilt($auto)]];
+                    if ($autoFix[0][2] === $text) {
+                        $autoFix = null;
+                    }
+                }
+
+                $index = $add([
+                    'type' => $type, 'colour' => $red ? 'r' : 'y',
+                    'label'  => $t('EL_' . strtoupper($type), $name),
+                    'info'   => implode(' ', $info),
+                    'detail' => $short($text),
+                    'ranges' => $ranges, 'auto' => $autoFix,
+                    'button' => $red ? 'CLEAN_STYLE' : 'CLEAN_ONE',
+                    'show'   => $whole($tokens[$i], 'tag', ''),
+                ]);
+            }
+
+            // Remember open tags so an unwrap can also drop the matching closing tag.
+            if (!preg_match('#^(?:area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$#', $name) && $tag[4] !== '/') {
+                $stack[$name][] = $unwrap ? $index : null;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * Findings inside a piece of text: AI source markers, Markdown bold (**…**), invisible characters.
+     */
+    private function textFindings(string $text, int $base, int $skip, callable $add, callable $t): void
+    {
+        preg_match_all('/\s?(?::contentReference\[oaicite:\d+\](?:\{index=\d+\})?|\x{3010}\d+[^\x{3011}]*\x{3011}|\[cite(?:_start|_end)?(?::[^\]]*)?\])|\*\*|[\x{200B}-\x{200D}\x{2060}\x{FEFF}\x{00AD}]+/u', $text, $m, PREG_OFFSET_CAPTURE);
+
+        $bold = [];
+
+        foreach ($m[0] as [$hit, $at]) {
+            if ($at < $skip) {
+                continue;
+            }
+
+            $abs = $base + $at;
+
+            if ($hit === '**') {
+                $bold[] = $abs;
+                continue;
+            }
+
+            if (preg_match('/^[\x{200B}-\x{200D}\x{2060}\x{FEFF}\x{00AD}]+$/u', $hit)) {
+                $add(['type' => 'invisible', 'colour' => 'y', 'count' => mb_strlen($hit), 'label' => '·', 'info' => $t('INVISIBLE'),
+                    'detail' => $t('INVISIBLE_DETAIL', mb_strlen($hit)), 'ranges' => [[$abs, \strlen($hit), '']], 'show' => [[$abs, \strlen($hit), 'badge', '·']]]);
+                continue;
+            }
+
+            $add(['type' => 'ai', 'colour' => 'y', 'label' => trim($hit), 'info' => $t('AI'), 'detail' => trim($hit),
+                'ranges' => [[$abs, \strlen($hit), '']], 'show' => [[$abs, \strlen($hit), 'badge', trim($hit)]]]);
+        }
+
+        // ** pairs become <strong>…</strong>; a lone ** is removed.
+        for ($i = 0; $i < \count($bold); $i += 2) {
+            if (isset($bold[$i + 1])) {
+                $inner = substr($text, $bold[$i] - $base + 2, $bold[$i + 1] - $bold[$i] - 2);
+                $add(['type' => 'ai', 'colour' => 'y', 'label' => '**', 'info' => $t('AI_BOLD'), 'detail' => '**' . $inner . '**',
+                    'ranges' => [[$bold[$i], 2, '<strong>'], [$bold[$i + 1], 2, '</strong>']],
+                    'show' => [[$bold[$i], 2, 'badge', '**'], [$bold[$i + 1], 2, 'badge', '**']]]);
+            } else {
+                $add(['type' => 'ai', 'colour' => 'y', 'label' => '**', 'info' => $t('AI'), 'detail' => '**',
+                    'ranges' => [[$bold[$i], 2, '']], 'show' => [[$bold[$i], 2, 'badge', '**']]]);
+            }
+        }
+    }
+
+    /**
+     * Apply [offset, length, replacement] edits (they never overlap), from the back so offsets stay right.
+     */
+    private function applyRanges(string $html, array $ranges): string
+    {
+        usort($ranges, static fn ($a, $b) => $b[0] <=> $a[0]);
+
+        foreach ($ranges as [$offset, $length, $with]) {
+            $html = substr_replace($html, $with, $offset, $length);
+        }
+
+        return $html;
     }
 
     /**
@@ -191,145 +535,6 @@ class CleanModel extends BaseDatabaseModel
     private function state(string $html): array
     {
         return ['issues' => OverviewModel::htmlIssues($html), 'metaInText' => OverviewModel::metaTags($html)];
-    }
-
-    /**
-     * @return  array  [clean html, removed: code => count]
-     */
-    public function clean(string $html): array
-    {
-        $removed = [];
-        $count   = static function (string $code, int $n) use (&$removed): void {
-            if ($n > 0) {
-                $removed[$code] = ($removed[$code] ?? 0) + $n;
-            }
-        };
-
-        $out = $html;
-
-        // Comments (Word's conditional comments included); page break and read-more markers stay.
-        $out = preg_replace_callback('#<!--.*?-->#s', static function ($m) use ($count) {
-            if (preg_match('#^<!--\s*(?:pagebreak|readmore)#i', $m[0])) {
-                return $m[0];
-            }
-
-            $count('comment', 1);
-
-            return '';
-        }, $out);
-
-        // <meta> tags pasted into the text (a second description and the like); schema.org itemprop stays.
-        $out = preg_replace_callback('#<meta\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>#i', static function ($m) use ($count) {
-            if (preg_match('#\sitemprop\s*=#i', $m[0])) {
-                return $m[0];
-            }
-
-            $count('meta', 1);
-
-            return '';
-        }, $out);
-
-        // Invisible characters.
-        $out = preg_replace('/[\x{200B}-\x{200D}\x{2060}\x{FEFF}\x{00AD}]/u', '', $out, -1, $n);
-        $count('invisible', (int) $n);
-
-        // AI source markers: ChatGPT ":contentReference[oaicite:0]{index=0}", "【4†source】", Gemini "[cite: 2]".
-        $out = preg_replace('/\s?:contentReference\[oaicite:\d+\](?:\{index=\d+\})?|\s?\x{3010}\d+[^\x{3011}<]*\x{3011}|\s?\[cite(?:_start|_end)?(?::[^\]<]*)?\]/u', '', $out, -1, $n);
-        $count('ai', (int) $n);
-
-        // Markdown: **bold** becomes <strong>, a paragraph starting with "## " becomes a heading (never an H1).
-        $out = preg_replace('#\*\*([^*<>\n]{1,300}?)\*\*#u', '<strong>$1</strong>', $out, -1, $n);
-        $count('ai', (int) $n);
-        $out = preg_replace_callback('#<p\b[^>]*>\s*(\#{1,6})\s+(.*?)</p>#su', static function ($m) use ($count) {
-            $count('ai', 1);
-            $level = max(2, \strlen($m[1]));
-
-            return '<h' . $level . '>' . trim($m[2]) . '</h' . $level . '>';
-        }, $out);
-
-        // Word: Office tags (<o:p>, <w:…>) and MsoNormal classes; mso- declarations inside style.
-        $out = preg_replace('#</?[a-z]+:[a-z]+\b[^>]*>#i', '', $out, -1, $n);
-        $count('word', (int) $n);
-        $out = preg_replace_callback('#(<[a-z][a-z0-9]*\b)([^>]*)>#i', function ($m) use ($count) {
-            $attrs = $m[2];
-
-            // data-… attributes that were pasted along.
-            $attrs = preg_replace_callback('#\s(data-[a-z0-9_.:-]+)(\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+))?#i', static function ($a) use ($count) {
-                if (preg_match(self::KEEP_DATA, $a[1])) {
-                    return $a[0];
-                }
-
-                $count('data', 1);
-
-                return '';
-            }, $attrs);
-
-            // class="MsoNormal" and other Mso classes (other classes stay).
-            $attrs = preg_replace_callback('#\sclass\s*=\s*("([^"]*)"|\'([^\']*)\')#i', static function ($a) use ($count) {
-                $classes = preg_split('/\s+/', trim($a[2] !== '' ? $a[2] : ($a[3] ?? '')));
-                $keep    = array_filter($classes, static fn ($c) => $c !== '' && stripos($c, 'Mso') !== 0);
-
-                if (\count($keep) === \count(array_filter($classes))) {
-                    return $a[0];
-                }
-
-                $count('word', 1);
-
-                return $keep ? ' class="' . implode(' ', $keep) . '"' : '';
-            }, $attrs);
-
-            // mso-… declarations in a style attribute.
-            $attrs = preg_replace_callback('#\sstyle\s*=\s*("([^"]*)"|\'([^\']*)\')#i', static function ($a) use ($count) {
-                $style = $a[2] !== '' ? $a[2] : ($a[3] ?? '');
-                $new   = preg_replace('#(?:^|;)\s*mso-[a-z-]+\s*:[^;]*#i', '', $style, -1, $n);
-
-                if (!$n) {
-                    return $a[0];
-                }
-
-                $count('word', 1);
-                $new = trim($new, " ;");
-
-                return $new === '' ? '' : ' style="' . $new . '"';
-            }, $attrs);
-
-            return $m[1] . $attrs . '>';
-        }, $out);
-
-        // Empty <span> wrappers (no attributes left): keep their content, drop the tag pair.
-        $out = $this->unwrapEmptySpans($out, $count);
-
-        return [$out, $removed];
-    }
-
-    /**
-     * Remove <span> tags without attributes together with their own closing tag.
-     */
-    private function unwrapEmptySpans(string $html, callable $count): string
-    {
-        if (!preg_match('#<span\s*>#i', $html)) {
-            return $html;
-        }
-
-        $parts = preg_split('#(<span\b[^>]*>|</span\s*>)#i', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
-        $stack = [];
-
-        foreach ($parts as $i => $part) {
-            if (preg_match('#^<span\b([^>]*)>$#i', $part, $m)) {
-                $empty   = trim($m[1], " \t\r\n/") === '';
-                $stack[] = [$i, $empty];
-            } elseif (preg_match('#^</span\s*>$#i', $part)) {
-                $open = array_pop($stack);
-
-                if ($open && $open[1]) {
-                    $parts[$open[0]] = '';
-                    $parts[$i]       = '';
-                    $count('span', 1);
-                }
-            }
-        }
-
-        return implode('', $parts);
     }
 
     private function saveModel(): SaveModel

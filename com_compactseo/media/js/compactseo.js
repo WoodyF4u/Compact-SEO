@@ -325,81 +325,184 @@
   }
 
   /** Styling for the marked article inside the preview frame. */
-  const SHOW_CSS = `body{font:16px/1.6 Roboto,Arial,sans-serif;color:#1c1c1c;margin:1rem 1.25rem;max-width:60rem}
+  const SHOW_CSS = `body{font:16px/1.6 Roboto,Arial,sans-serif;color:#1c1c1c;margin:1rem 1.25rem}
     img{max-width:100%;height:auto}
-    .csm{display:inline-block;font:600 12px/1.3 Arial,sans-serif;padding:1px 6px;margin:0 2px;border-radius:3px;vertical-align:middle;cursor:help;white-space:nowrap}
+    .csm{display:inline-block;font:600 12px/1.3 Arial,sans-serif;padding:1px 6px;margin:0 2px;border-radius:3px;vertical-align:middle;cursor:pointer;white-space:nowrap}
     .csm-y{background:#ffe066;color:#000;border:1px solid #c99a00}
     .csm-r{background:#f8d0d0;color:#7a0000;border:1px solid #c62828}
     .csm-b{background:#d6e9ff;color:#003c7a;border:1px solid #2f6fb5}
-    [data-csm=y]{background-color:#fff3a8!important;outline:2px dashed #c99a00;outline-offset:1px;cursor:help}
-    .csm-now{box-shadow:0 0 0 4px #0d6efd!important}
-    [data-csm=r]{background-color:#fde0e0!important;outline:2px solid #c62828;outline-offset:1px;cursor:help}`;
+    [data-csm=y]{background-color:#fff3a8!important;outline:2px dashed #c99a00;outline-offset:1px;cursor:pointer}
+    [data-csm=r]{background-color:#fde0e0!important;outline:2px solid #c62828;outline-offset:1px;cursor:pointer}
+    .csm-now{box-shadow:0 0 0 4px #0d6efd!important}`;
 
-  /** "Show in article": the article in a pop-up, with the findings marked in colour. */
+  /**
+   * "Show in article": the article in a pop-up with every finding marked, and beside it a list with,
+   * per finding, what it is, the code or note itself, and its own clean-up button.
+   */
   async function showArticle(card) {
     const id = Number(card.dataset.id);
     const item = findItem('articles', id);
     const btn = card.querySelector('.cs-show-open');
     const label = btn ? btn.innerHTML : '';
     if (btn) { btn.disabled = true; btn.innerHTML = spinner(T('IGNORE_BUSY')); }
+    let view;
     try {
-      const json = await post('clean', { id, mode: 'show' });
-      const found = item.htmlIssues || {};
-      const legend = [];
-      if (CLEAN_CODES.some((c) => found[c]) || (item.metaInText || {}).total) legend.push(`<li><span class="cs-sw cs-sw-y"></span>${esc(T('SHOW_YELLOW'))}</li>`);
-      if (['style', 'attr', 'font', 'tags'].some((c) => found[c])) legend.push(`<li><span class="cs-sw cs-sw-r"></span>${esc(T('SHOW_RED'))}</li>`);
-      if (found.empty) legend.push(`<li><span class="cs-sw cs-sw-b"></span>${esc(T('SHOW_BLUE'))}</li>`);
-      const cleanable = (item.metaInText || {}).total > 0 || CLEAN_CODES.some((c) => found[c]);
-      const back = document.createElement('div');
-      back.className = 'cs-modal-back';
-      back.innerHTML = `<div class="cs-modal" role="dialog" aria-modal="true" aria-labelledby="cs-modal-h">
-          <div class="cs-modal-head"><h2 id="cs-modal-h">${esc(T('SHOW_HEAD', item.title || ''))}</h2>
-            <button type="button" class="btn-close cs-modal-x" aria-label="${esc(T('SHOW_CLOSE'))}"></button></div>
-          <ul class="cs-modal-legend">${legend.join('')}<li class="cs-modal-hover">${esc(T('SHOW_HOVER'))}</li></ul>
-          <iframe class="cs-modal-frame" sandbox="allow-same-origin" referrerpolicy="no-referrer" title="${esc(T('SHOW'))}"></iframe>
-          <div class="cs-modal-foot">
-            <span class="cs-modal-count me-auto"></span>
-            <button type="button" class="btn btn-outline-primary cs-modal-next" hidden><span class="icon-arrow-down" aria-hidden="true"></span> ${esc(T('SHOW_NEXT'))}</button>
-            ${cleanable ? `<button type="button" class="btn btn-primary cs-modal-clean"><span class="icon-wand" aria-hidden="true"></span> ${esc(T('CLEAN'))}</button>` : ''}
-            <button type="button" class="btn btn-secondary cs-modal-x">${esc(T('SHOW_CLOSE'))}</button></div></div>`;
-      const frame = back.querySelector('iframe');
-      const base = String(json.data.base || '').replace(/"/g, '&quot;');
-      // Sandboxed (no scripts, no same origin) and a strict policy: only images may load.
-      frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src * data:; style-src 'unsafe-inline'">
-        <base href="${base}"><style>${SHOW_CSS}</style></head><body>${json.data.html || ''}</body></html>`;
-      // No scripts run in the frame (sandbox without allow-scripts); the page only scrolls it to each mark.
-      let marks = [];
-      let at = -1;
-      frame.addEventListener('load', () => {
-        const doc = frame.contentDocument;
-        if (!doc) return;
-        marks = [...doc.querySelectorAll('[data-csm], .csm')];
-        back.querySelector('.cs-modal-count').textContent = T('SHOW_COUNT', marks.length);
-        back.querySelector('.cs-modal-next').hidden = marks.length === 0;
-      });
-      const next = () => {
-        if (!marks.length) return;
-        if (at >= 0) marks[at].classList.remove('csm-now');
-        at = (at + 1) % marks.length;
-        marks[at].classList.add('csm-now');
-        marks[at].scrollIntoView({ block: 'center', behavior: 'smooth' });
-        back.querySelector('.cs-modal-count').textContent = T('SHOW_AT', at + 1, marks.length, marks[at].title || '');
-      };
-      const close = () => { back.remove(); document.removeEventListener('keydown', onKey); if (btn) btn.focus(); };
-      const onKey = (e) => { if (e.key === 'Escape') close(); };
-      back.addEventListener('click', (e) => {
-        if (e.target === back || e.target.closest('.cs-modal-x')) close();
-        else if (e.target.closest('.cs-modal-next')) next();
-        else if (e.target.closest('.cs-modal-clean')) { close(); cleanArticle(card, 'preview'); }
-      });
-      document.addEventListener('keydown', onKey);
-      document.body.appendChild(back);
-      back.querySelector('.cs-modal-foot .cs-modal-x').focus();
+      view = (await post('clean', { id, mode: 'show' })).data;
     } catch (e) {
       cardNotice(card, e.message, 'danger');
+      if (btn) { btn.disabled = false; btn.innerHTML = label; }
+      return;
     }
-    if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = label; }
+    if (btn) { btn.disabled = false; btn.innerHTML = label; }
+
+    let changed = false;
+    let selected = -1;
+    const back = document.createElement('div');
+    back.className = 'cs-modal-back';
+    back.innerHTML = `<div class="cs-modal cs-modal-wide" role="dialog" aria-modal="true" aria-labelledby="cs-modal-h">
+        <div class="cs-modal-head"><h2 id="cs-modal-h">${esc(T('SHOW_HEAD', item.title || ''))}</h2>
+          <button type="button" class="btn-close cs-modal-x" aria-label="${esc(T('SHOW_CLOSE'))}"></button></div>
+        <div class="cs-modal-body">
+          <iframe class="cs-modal-frame" sandbox="allow-same-origin" referrerpolicy="no-referrer" title="${esc(T('SHOW'))}"></iframe>
+          <div class="cs-modal-side">
+            <p class="cs-modal-intro">${esc(T('SHOW_INTRO'))}</p>
+            <div class="cs-modal-msg" aria-live="polite"></div>
+            <ol class="cs-find-list"></ol>
+          </div>
+        </div>
+        <div class="cs-modal-foot">
+          <span class="cs-modal-count me-auto"></span>
+          <button type="button" class="btn btn-outline-secondary cs-modal-undo" hidden>${RESET_ICON} ${esc(T('CLEAN_UNDO'))}</button>
+          <button type="button" class="btn btn-primary cs-modal-all" hidden><span class="icon-wand" aria-hidden="true"></span> ${esc(T('CLEAN_ALL'))}</button>
+          <button type="button" class="btn btn-secondary cs-modal-x">${esc(T('SHOW_CLOSE'))}</button></div></div>`;
+    const frame = back.querySelector('iframe');
+    const list = back.querySelector('.cs-find-list');
+    const msg = back.querySelector('.cs-modal-msg');
+    const say = (text, type = 'success') => { msg.innerHTML = text ? `<div class="alert alert-${type} py-2 px-3 mb-2">${esc(text)}</div>` : ''; };
+
+    const marksOf = (n) => (frame.contentDocument ? [...frame.contentDocument.querySelectorAll(`[data-csid="${n}"]`)] : []);
+    const select = (n, scrollList) => {
+      if (frame.contentDocument) frame.contentDocument.querySelectorAll('.csm-now').forEach((el) => el.classList.remove('csm-now'));
+      list.querySelectorAll('.cs-find.is-active').forEach((el) => el.classList.remove('is-active'));
+      selected = n;
+      const row = list.querySelector(`.cs-find[data-n="${n}"]`);
+      const marks = marksOf(n);
+      marks.forEach((el) => el.classList.add('csm-now'));
+      if (marks[0]) marks[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (row) { row.classList.add('is-active'); if (scrollList) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    };
+
+    const render = () => {
+      const f = view.findings || [];
+      const base = String(view.base || '').replace(/"/g, '&quot;');
+      // Sandboxed without scripts and with a strict policy: only images may load.
+      frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src * data:; style-src 'unsafe-inline'">
+        <base href="${base}"><style>${SHOW_CSS}</style></head><body>${view.html || ''}</body></html>`;
+      list.innerHTML = f.length ? f.map((x, i) => `<li class="cs-find cs-find-${x.colour}" data-n="${x.id}">
+          <div class="cs-find-head"><span class="cs-find-nr">${i + 1}</span><strong>${esc(x.label)}</strong></div>
+          <div class="cs-find-info">${esc(x.info)}</div>
+          ${x.detail ? `<code class="cs-find-detail">${esc(x.detail)}</code>` : ''}
+          <div class="cs-find-btns">
+            <button type="button" class="btn btn-sm btn-outline-secondary cs-find-goto"><span class="icon-search" aria-hidden="true"></span> ${esc(T('SHOW_GOTO'))}</button>
+            ${x.fix ? `<button type="button" class="btn btn-sm ${x.colour === 'r' ? 'btn-outline-danger' : 'btn-outline-primary'} cs-find-fix"><span class="icon-wand" aria-hidden="true"></span> ${esc(T(x.fix))}</button>` : ''}
+          </div></li>`).join('') : `<li class="cs-find-none">${esc(T('HTML_CLEAN'))}</li>`;
+      back.querySelector('.cs-modal-count').textContent = T('SHOW_COUNT', f.length);
+      back.querySelector('.cs-modal-all').hidden = !f.some((x) => x.colour === 'y');
+      back.querySelector('.cs-modal-undo').hidden = !changed;
+    };
+
+    frame.addEventListener('load', () => {
+      const doc = frame.contentDocument;
+      if (!doc) return;
+      // A click on a mark selects it in the list (the frame itself runs no scripts).
+      doc.addEventListener('click', (e) => {
+        const el = e.target.closest ? e.target.closest('[data-csid]') : null;
+        e.preventDefault();
+        if (el) select(Number(el.dataset.csid), true);
+      });
+      if (selected >= 0) select(selected, true);
+    });
+
+    // After a change: new view, and the article card in the overview follows.
+    const update = (data, text) => {
+      view = data;
+      item.htmlIssues = data.issues || {};
+      item.metaInText = data.metaInText || {};
+      card.querySelector('.cs-html-clean').innerHTML = '';
+      card.querySelector('.cs-clean-panel').hidden = true;
+      evaluateCard(card);
+      render();
+      say(text);
+    };
+    const run = async (button, fields, text) => {
+      const all = back.querySelectorAll('button');
+      all.forEach((b) => { b.disabled = true; });
+      const html = button.innerHTML;
+      button.innerHTML = spinner(T('IGNORE_BUSY'));
+      try {
+        const json = await post('clean', { id, ...fields });
+        update(json.data, typeof text === 'function' ? text(json.data) : text);
+        return true;
+      } catch (e) {
+        say(e.message, 'danger');
+        if (/gewijzigd|changed/i.test(e.message)) {
+          try { update((await post('clean', { id, mode: 'show' })).data, ''); } catch (e2) { /* keep the message */ }
+        }
+        button.innerHTML = html;
+        return false;
+      } finally {
+        all.forEach((b) => { if (b.isConnected) b.disabled = false; });
+      }
+    };
+
+    const close = () => {
+      back.remove();
+      document.removeEventListener('keydown', onKey);
+      applyFilter('articles');
+      if (btn && btn.isConnected) btn.focus();
+    };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    back.addEventListener('click', async (e) => {
+      const row = e.target.closest('.cs-find');
+      if (e.target === back || e.target.closest('.cs-modal-x')) { close(); return; }
+      if (e.target.closest('.cs-find-goto') && row) { select(Number(row.dataset.n), false); return; }
+      const fix = e.target.closest('.cs-find-fix');
+      if (fix && row) {
+        const n = Number(row.dataset.n);
+        const pos = (view.findings || []).findIndex((x) => x.id === n);
+        const what = row.querySelector('strong').textContent;
+        if (await run(fix, { mode: 'fix', finding: n, hash: view.hash, first: changed ? 0 : 1 }, T('CLEAN_ONE_DONE', what))) {
+          changed = true;
+          back.querySelector('.cs-modal-undo').hidden = false;
+          const next = (view.findings || [])[Math.min(pos, (view.findings || []).length - 1)];
+          selected = next ? next.id : -1;
+        }
+        return;
+      }
+      if (e.target.closest('.cs-modal-all')) {
+        const first = !changed;
+        if (await run(e.target.closest('.cs-modal-all'), { mode: 'apply', first: changed ? 0 : 1 }, (d) => (d.changed ? T('CLEAN_DONE', cleanSummary(d.removed || {})) : T('CLEAN_NOTHING')))) {
+          changed = changed || first;
+          back.querySelector('.cs-modal-undo').hidden = false;
+          selected = -1;
+        }
+        return;
+      }
+      if (e.target.closest('.cs-modal-undo')) {
+        if (await run(e.target.closest('.cs-modal-undo'), { mode: 'undo' }, T('CLEAN_UNDONE'))) {
+          changed = false;
+          back.querySelector('.cs-modal-undo').hidden = true;
+          selected = -1;
+        }
+        return;
+      }
+      if (row && !e.target.closest('button')) select(Number(row.dataset.n), false);
+    });
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(back);
+    render();
+    back.querySelector('.cs-modal-foot .cs-modal-x').focus();
   }
 
   function htmlIssues(item) {
