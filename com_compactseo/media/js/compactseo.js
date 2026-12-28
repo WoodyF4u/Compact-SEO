@@ -424,14 +424,23 @@
       if (selected >= 0) select(selected, true);
     });
 
-    // After a change: new view, and the article card in the overview follows.
-    const update = (data, text) => {
+    // After a change: new view, and the article card in the overview follows. The list may have been
+    // drawn again meanwhile (coming back from another browser tab reloads it), so look the card and the
+    // item up again instead of using the ones from when the window opened.
+    const liveCard = () => document.querySelector(`.cs-item[data-tab="articles"][data-id="${id}"]`);
+    let fixedCount = 0;
+    const update = (data, text, fixed = 0) => {
       view = data;
-      item.htmlIssues = data.issues || {};
-      item.metaInText = data.metaInText || {};
-      card.querySelector('.cs-html-clean').innerHTML = '';
-      card.querySelector('.cs-clean-panel').hidden = true;
-      evaluateCard(card);
+      fixedCount = Math.max(0, fixedCount + fixed);
+      const now = findItem('articles', id) || item;
+      [now, item].forEach((it) => { it.htmlIssues = data.issues || {}; it.metaInText = data.metaInText || {}; });
+      const c = liveCard();
+      if (c) {
+        c.querySelector('.cs-html-clean').innerHTML = '';
+        c.querySelector('.cs-clean-panel').hidden = true;
+        evaluateCard(c);
+        if (text && fixed !== 0) cardNotice(c, fixed > 0 ? T('CLEAN_SAVED_N', fixedCount) : T('CLEAN_UNDONE'));
+      }
       render();
       say(text);
     };
@@ -442,7 +451,9 @@
       button.innerHTML = spinner(T('IGNORE_BUSY'));
       try {
         const json = await post('clean', { id, ...fields });
-        update(json.data, typeof text === 'function' ? text(json.data) : text);
+        const before = (view.findings || []).length;
+        const after = (json.data.findings || []).length;
+        update(json.data, typeof text === 'function' ? text(json.data) : text, fields.mode === 'undo' ? -fixedCount : Math.max(1, before - after));
         return true;
       } catch (e) {
         say(e.message, 'danger');
@@ -460,7 +471,9 @@
       back.remove();
       document.removeEventListener('keydown', onKey);
       applyFilter('articles');
-      if (btn && btn.isConnected) btn.focus();
+      const c = liveCard();
+      const b = c && c.querySelector('.cs-show-open');
+      if (b) b.focus();
     };
     const onKey = (e) => { if (e.key === 'Escape') close(); };
     back.addEventListener('click', async (e) => {
