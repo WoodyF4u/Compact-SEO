@@ -332,6 +332,8 @@
     .csm-r{background:#f8d0d0;color:#7a0000;border:1px solid #c62828}
     .csm-b{background:#d6e9ff;color:#003c7a;border:1px solid #2f6fb5}
     [data-csm=y]{background-color:#fff3a8!important;outline:2px dashed #c99a00;outline-offset:1px;cursor:pointer}
+    .csm-g{background:#e9ecef;color:#333;border:1px dashed #6b7682}
+    [data-csm=g]{outline:1px dashed #6b7682;outline-offset:1px;cursor:pointer}
     [data-csm=r]{background-color:#fde0e0!important;outline:2px solid #c62828;outline-offset:1px;cursor:pointer}
     .csm-now{box-shadow:0 0 0 4px #0d6efd!important}`;
 
@@ -392,21 +394,32 @@
       if (row) { row.classList.add('is-active'); if (scrollList) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
     };
 
+    const row = (x, i) => `<li class="cs-find cs-find-${x.colour}" data-n="${x.id}">
+          <div class="cs-find-head"><span class="cs-find-nr">${i + 1}</span><strong>${esc(x.label)}</strong></div>
+          <div class="cs-find-info">${esc(x.info)}</div>
+          ${x.segments && x.segments.length
+            ? `<code class="cs-find-detail">${x.segments.map(([t, gone]) => (gone ? `<del class="cs-del">${esc(t)}</del>` : esc(t))).join('')}</code>`
+            : (x.detail ? `<code class="cs-find-detail cs-find-note">${esc(x.detail)}</code>` : '')}
+          ${x.keep ? `<div class="cs-find-keep"><span class="icon-check" aria-hidden="true"></span> ${esc(x.keep)}</div>` : ''}
+          <div class="cs-find-btns">
+            <button type="button" class="btn btn-sm btn-outline-secondary cs-find-goto"><span class="icon-search" aria-hidden="true"></span> ${esc(T('SHOW_GOTO'))}</button>
+            ${x.ignored
+              ? `<button type="button" class="btn btn-sm btn-outline-secondary cs-find-ignore" data-on="0"><span class="icon-eye" aria-hidden="true"></span> ${esc(T('UNIGNORE'))}</button>`
+              : `${x.fix ? `<button type="button" class="btn btn-sm ${x.colour === 'r' ? 'btn-outline-danger' : 'btn-outline-primary'} cs-find-fix"><span class="icon-wand" aria-hidden="true"></span> ${esc(T(x.fix))}</button>` : ''}
+                 ${x.colour !== 'y' ? `<button type="button" class="btn btn-sm btn-outline-secondary cs-find-ignore" data-on="1"><span class="icon-eye-close" aria-hidden="true"></span> ${esc(T('IGNORE'))}</button>` : ''}`}
+          </div></li>`;
+
     const render = () => {
-      const f = view.findings || [];
+      const every = view.findings || [];
+      const f = every.filter((x) => !x.ignored);
+      const ign = every.filter((x) => x.ignored);
       const base = String(view.base || '').replace(/"/g, '&quot;');
       // Sandboxed without scripts and with a strict policy: only images may load.
       frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src * data:; style-src 'unsafe-inline'">
         <base href="${base}"><style>${SHOW_CSS}</style></head><body>${view.html || ''}</body></html>`;
-      list.innerHTML = f.length ? f.map((x, i) => `<li class="cs-find cs-find-${x.colour}" data-n="${x.id}">
-          <div class="cs-find-head"><span class="cs-find-nr">${i + 1}</span><strong>${esc(x.label)}</strong></div>
-          <div class="cs-find-info">${esc(x.info)}</div>
-          ${x.detail ? `<code class="cs-find-detail">${esc(x.detail)}</code>` : ''}
-          <div class="cs-find-btns">
-            <button type="button" class="btn btn-sm btn-outline-secondary cs-find-goto"><span class="icon-search" aria-hidden="true"></span> ${esc(T('SHOW_GOTO'))}</button>
-            ${x.fix ? `<button type="button" class="btn btn-sm ${x.colour === 'r' ? 'btn-outline-danger' : 'btn-outline-primary'} cs-find-fix"><span class="icon-wand" aria-hidden="true"></span> ${esc(T(x.fix))}</button>` : ''}
-          </div></li>`).join('') : `<li class="cs-find-none">${esc(T('HTML_CLEAN'))}</li>`;
+      list.innerHTML = (f.length ? f.map(row).join('') : `<li class="cs-find-none">${esc(T('HTML_CLEAN'))}</li>`)
+        + (ign.length ? `<li class="cs-find-sep">${esc(T('SHOW_IGNORED', ign.length))}</li>${ign.map(row).join('')}` : '');
       back.querySelector('.cs-modal-count').textContent = T('SHOW_COUNT', f.length);
       back.querySelector('.cs-modal-all').hidden = !f.some((x) => x.colour === 'y');
       back.querySelector('.cs-modal-undo').hidden = !changed;
@@ -453,7 +466,7 @@
         const json = await post('clean', { id, ...fields });
         const before = (view.findings || []).length;
         const after = (json.data.findings || []).length;
-        update(json.data, typeof text === 'function' ? text(json.data) : text, fields.mode === 'undo' ? -fixedCount : Math.max(1, before - after));
+        update(json.data, typeof text === 'function' ? text(json.data) : text, fields.mode === 'undo' ? -fixedCount : fields.mode === 'ignore' ? 0 : Math.max(1, before - after));
         return true;
       } catch (e) {
         say(e.message, 'danger');
@@ -480,6 +493,12 @@
       const row = e.target.closest('.cs-find');
       if (e.target === back || e.target.closest('.cs-modal-x')) { close(); return; }
       if (e.target.closest('.cs-find-goto') && row) { select(Number(row.dataset.n), false); return; }
+      const ign = e.target.closest('.cs-find-ignore');
+      if (ign && row) {
+        const on = ign.dataset.on === '1';
+        await run(ign, { mode: 'ignore', finding: Number(row.dataset.n), hash: view.hash, on: on ? 1 : 0 }, T(on ? 'SHOW_IGNORE_DONE' : 'SHOW_UNIGNORE_DONE'));
+        return;
+      }
       const fix = e.target.closest('.cs-find-fix');
       if (fix && row) {
         const n = Number(row.dataset.n);

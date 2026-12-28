@@ -40,7 +40,7 @@ class CleanModel extends BaseDatabaseModel
     public function preview(int $id): array
     {
         $html = $this->articleText($id);
-        [$clean, $removed] = $this->clean($html);
+        [$clean, $removed] = $this->clean($html, $this->ignored($id));
 
         return ['removed' => $removed, 'changed' => $clean !== $html];
     }
@@ -51,10 +51,10 @@ class CleanModel extends BaseDatabaseModel
     public function apply(int $id, bool $first = true): array
     {
         $html = $this->articleText($id);
-        [$clean, $removed] = $this->clean($html);
+        [$clean, $removed] = $this->clean($html, $this->ignored($id));
 
         if ($clean === $html) {
-            return ['removed' => [], 'changed' => false] + $this->state($html);
+            return ['removed' => [], 'changed' => false] + $this->view($html, $this->ignored($id)) + $this->state($id, $html);
         }
 
         $this->saveText($id, $clean);
@@ -65,7 +65,7 @@ class CleanModel extends BaseDatabaseModel
 
         $new = $this->articleText($id);
 
-        return ['removed' => $removed, 'changed' => true] + $this->view($new) + $this->state($new);
+        return ['removed' => $removed, 'changed' => true] + $this->view($new, $this->ignored($id)) + $this->state($id, $new);
     }
 
     /**
@@ -75,7 +75,7 @@ class CleanModel extends BaseDatabaseModel
     {
         $html = $this->articleText($id);
 
-        return $this->view($html) + $this->state($html);
+        return $this->view($html, $this->ignored($id)) + $this->state($id, $html);
     }
 
     /**
@@ -106,7 +106,91 @@ class CleanModel extends BaseDatabaseModel
 
         $new = $this->articleText($id);
 
-        return $this->view($new) + $this->state($new);
+        return $this->view($new, $this->ignored($id)) + $this->state($id, $new);
+    }
+
+    /**
+     * Ignore one finding (or stop ignoring it). It is remembered by what it is and the text around it,
+     * so it stays ignored when other things in the article change.
+     */
+    public function ignoreOne(int $id, int $finding, string $hash, bool $ignore): array
+    {
+        $html = $this->articleText($id);
+
+        if (!hash_equals(md5($html), $hash)) {
+            throw new \RuntimeException(Text::_('COM_COMPACTSEO_CLEAN_CHANGED'));
+        }
+
+        $all = $this->findings($html);
+
+        if (!isset($all[$finding])) {
+            throw new \RuntimeException(Text::_('COM_COMPACTSEO_CLEAN_CHANGED'));
+        }
+
+        // Pasted code (yellow) always goes: only visible styling and empty lines are the owner's choice.
+        if ($ignore && $all[$finding]['colour'] === 'y') {
+            throw new \RuntimeException(Text::_('COM_COMPACTSEO_CLEAN_NO_IGNORE'));
+        }
+
+        $this->ignoreModel()->setIgnored('article', $id, 'html:' . $this->signature($html, $all[$finding]), $ignore);
+
+        return $this->view($html, $this->ignored($id)) + $this->state($id, $html);
+    }
+
+    /**
+     * A finding's fingerprint: its kind, its code and the text right after it (not its position).
+     */
+    public function signature(string $html, array $f): string
+    {
+        $first = $f['ranges'][0] ?? ($f['show'][0] ?? [0, 0]);
+        $after = trim(preg_replace('/\s+/u', ' ', strip_tags(substr($html, $first[0] + $first[1], 400))));
+
+        return substr(md5($f['type'] . '|' . $f['detail'] . '|' . mb_substr($after, 0, 60)), 0, 16);
+    }
+
+    /**
+     * The text as the overview should count it: ignored findings left out.
+     */
+    public function countingText(string $html, array $ignored): string
+    {
+        if (!$ignored) {
+            return $html;
+        }
+
+        $ranges = [];
+
+        foreach ($this->findings($html) as $f) {
+            if (isset($ignored[$this->signature($html, $f)])) {
+                foreach ($f['ranges'] ?: $f['show'] as $r) {
+                    $ranges[] = [$r[0], $r[1], ''];
+                }
+            }
+        }
+
+        return $ranges ? $this->applyRanges($html, $ranges) : $html;
+    }
+
+    /**
+     * Fingerprints of the ignored findings of an article (as keys).
+     */
+    public function ignored(int $id): array
+    {
+        $prefix = 'article|' . $id . '|html:';
+        $out    = [];
+
+        foreach ($this->ignoreModel()->getKeys() as $key) {
+            if (str_starts_with($key, $prefix)) {
+                $out[substr($key, \strlen($prefix))] = true;
+            }
+        }
+
+        return $out;
+    }
+
+    private function ignoreModel(): IgnoreModel
+    {
+        return Factory::getApplication()->bootComponent('com_compactseo')->getMVCFactory()
+            ->createModel('Ignore', 'Administrator', ['ignore_request' => true]);
     }
 
     /**
@@ -126,7 +210,7 @@ class CleanModel extends BaseDatabaseModel
 
         $new = $this->articleText($id);
 
-        return $this->view($new) + $this->state($new);
+        return $this->view($new, $this->ignored($id)) + $this->state($id, $new);
     }
 
     /**
@@ -134,13 +218,13 @@ class CleanModel extends BaseDatabaseModel
      *
      * @return  array  [clean html, removed: type => count]
      */
-    public function clean(string $html): array
+    public function clean(string $html, array $ignored = []): array
     {
         $ranges  = [];
         $removed = [];
 
         foreach ($this->findings($html) as $f) {
-            if ($f['auto'] === null) {
+            if ($f['auto'] === null || ($ignored && isset($ignored[$this->signature($html, $f)]))) {
                 continue;
             }
 
@@ -157,13 +241,18 @@ class CleanModel extends BaseDatabaseModel
     /**
      * The marked text (shown in a sandboxed frame) and the findings for the list beside it.
      */
-    public function view(string $html): array
+    public function view(string $html, array $ignored = []): array
     {
         $findings = $this->findings($html);
         $edits    = [];
         $list     = [];
 
         foreach ($findings as $n => $f) {
+            $isIgnored = $ignored && isset($ignored[$this->signature($html, $f)]);
+            if ($isIgnored) {
+                $f['colour'] = 'g';
+            }
+
             foreach ($f['show'] as [$offset, $length, $kind, $label]) {
                 $edits[] = [$offset, $length, $kind === 'tag'
                     ? preg_replace('#^<([a-z][a-z0-9]*)#i', '<$1 data-csm="' . $f['colour'] . '" data-csid="' . $n . '"', substr($html, $offset, $length), 1)
@@ -179,6 +268,10 @@ class CleanModel extends BaseDatabaseModel
                     'info'   => $f['info'],
                     'detail' => $f['detail'],
                     'fix'    => $f['ranges'] ? $f['button'] : '',
+                    'ignored' => $isIgnored,
+                    'keep'    => $f['keep'] ?? '',
+                    'segments' => isset($f['before']) ? $this->diff($f['before'], $f['after'])
+                        : (($f['seg'] ?? null) === 'strike' ? [[$f['detail'], 1]] : ($f['seg'] ?? null)),
                 ];
             }
         }
@@ -254,7 +347,7 @@ class CleanModel extends BaseDatabaseModel
                 $add([
                     'type' => 'comment', 'colour' => 'y', 'count' => $n,
                     'label'  => $n > 1 ? $t('COMMENTS', $n) : $t('COMMENT'),
-                    'info'   => $t('COMMENT_TITLE'),
+                    'info'   => $t('COMMENT_TITLE'), 'keep' => $t('KEEP_VISIBLE'),
                     'detail' => $notes ? $short(implode(' | ', $notes)) : $t('COMMENT_EMPTY'),
                     'ranges' => $range, 'show' => [[$offset, $end - $offset, 'badge', $n > 1 ? $t('COMMENTS', $n) : $t('COMMENT')]],
                 ]);
@@ -264,7 +357,7 @@ class CleanModel extends BaseDatabaseModel
 
             if ($text[0] === '<' && preg_match('#^<(style|title|script)\b#i', $text, $b) && preg_match('#</' . $b[1] . '\s*>$#i', $text)) {
                 if (strtolower($b[1]) !== 'script') {
-                    $add(['type' => 'tags', 'colour' => 'r', 'label' => $t('TAG', strtolower($b[1])), 'info' => $t('TAG_TITLE'),
+                    $add(['type' => 'tags', 'colour' => 'r', 'label' => $t('TAG', strtolower($b[1])), 'info' => $t('TAG_TITLE'), 'seg' => 'strike', 'keep' => $t('KEEP_TEXT'),
                         'detail' => $short($text), 'ranges' => [[$offset, \strlen($text), '']], 'show' => $whole($tokens[$i], 'badge', $t('TAG', strtolower($b[1])))]);
                 }
                 continue;
@@ -291,7 +384,7 @@ class CleanModel extends BaseDatabaseModel
                     $len = $tokens[$i + 1][1] + \strlen($tokens[$i + 1][0]) - $offset;
                     $i++;
                 }
-                $add(['type' => 'word', 'colour' => 'y', 'label' => $t('WORD_TAG'), 'info' => $t('WORD'), 'detail' => $short(substr($html, $offset, $len)),
+                $add(['type' => 'word', 'colour' => 'y', 'label' => $t('WORD_TAG'), 'info' => $t('WORD'), 'detail' => $short(substr($html, $offset, $len)), 'seg' => 'strike', 'keep' => $t('KEEP_TEXT'),
                     'ranges' => [[$offset, $len, '']], 'show' => [[$offset, $len, 'badge', $t('WORD_TAG')]], 'list' => !$closing]);
                 continue;
             }
@@ -313,14 +406,14 @@ class CleanModel extends BaseDatabaseModel
 
             if ($name === 'meta') {
                 if (!preg_match('#\sitemprop\s*=#i', $attrs)) {
-                    $add(['type' => 'meta', 'colour' => 'y', 'label' => $t('META'), 'info' => $t('META_TITLE'), 'detail' => $short($text),
+                    $add(['type' => 'meta', 'colour' => 'y', 'label' => $t('META'), 'info' => $t('META_TITLE'), 'detail' => $short($text), 'seg' => 'strike', 'keep' => $t('KEEP_VISIBLE'),
                         'ranges' => [[$offset, \strlen($text), '']], 'show' => $whole($tokens[$i], 'badge', $t('META'))]);
                 }
                 continue;
             }
 
             if (\in_array($name, ['html', 'head', 'body', 'link', 'base'], true)) {
-                $add(['type' => 'tags', 'colour' => 'r', 'label' => $t('TAG', $name), 'info' => $t('TAG_TITLE'), 'detail' => $short($text),
+                $add(['type' => 'tags', 'colour' => 'r', 'label' => $t('TAG', $name), 'info' => $t('TAG_TITLE'), 'detail' => $short($text), 'seg' => 'strike', 'keep' => $t('KEEP_TEXT'),
                     'ranges' => [[$offset, \strlen($text), '']], 'show' => $whole($tokens[$i], 'badge', $t('TAG', $name))]);
                 continue;
             }
@@ -346,6 +439,7 @@ class CleanModel extends BaseDatabaseModel
                         $level = max(2, \strlen($h[2]));
                         $hashAt = $tokens[$i + 1][1] + \strlen($h[1]);
                         $add(['type' => 'ai', 'colour' => 'y', 'label' => $h[2], 'info' => $t('AI_HEADING', $level), 'detail' => $short(trim(strip_tags($tokens[$i + 1][0]))),
+                            'seg' => [[$h[2] . ' ', 1], [$short(html_entity_decode(trim(substr($tokens[$i + 1][0], \strlen($h[0]))), ENT_QUOTES | ENT_HTML5, 'UTF-8')), 0]], 'keep' => $t('KEEP_HEADING'),
                             'ranges' => [[$offset, \strlen($text), '<h' . $level . '>'], [$hashAt, \strlen($h[0]) - \strlen($h[1]), ''], [$tokens[$k][1], \strlen($tokens[$k][0]), '</h' . $level . '>']],
                             'show' => [[$hashAt, \strlen($h[2]), 'badge', $h[2]]]]);
                         $skipText[$i + 1] = \strlen($h[0]);
@@ -450,13 +544,21 @@ class CleanModel extends BaseDatabaseModel
                     }
                 }
 
+                $what = Text::_('COM_COMPACTSEO_MARK_NAME_' . strtoupper($name));
+                if (str_starts_with($what, 'COM_COMPACTSEO_')) {
+                    $what = '<' . $name . '>';
+                }
+                $keepKey = 'COM_COMPACTSEO_MARK_KEEP_' . strtoupper(preg_replace('/^h[1-6]$/', 'h', $name));
+                $keep    = $red ? $t('KEEP_RED') : ($unwrap ? $t('KEEP_SPAN') : (Text::_($keepKey) !== $keepKey ? Text::_($keepKey) : $t('KEEP')));
+
                 $index = $add([
                     'type' => $type, 'colour' => $red ? 'r' : 'y',
-                    'label'  => $t('EL_' . strtoupper($type), $name),
+                    'label'  => $t('EL_' . strtoupper($type), $what),
                     'info'   => implode(' ', $info),
                     'detail' => $short($text),
                     'ranges' => $ranges, 'auto' => $autoFix,
                     'button' => $red ? 'CLEAN_STYLE' : 'CLEAN_ONE',
+                    'before' => $text, 'after' => $red ? $ranges[0][2] : ($autoFix[0][2] ?? $text), 'keep' => $keep,
                     'show'   => $whole($tokens[$i], 'tag', ''),
                 ]);
             }
@@ -497,7 +599,7 @@ class CleanModel extends BaseDatabaseModel
                 continue;
             }
 
-            $add(['type' => 'ai', 'colour' => 'y', 'label' => trim($hit), 'info' => $t('AI'), 'detail' => trim($hit),
+            $add(['type' => 'ai', 'colour' => 'y', 'label' => trim($hit), 'info' => $t('AI'), 'detail' => trim($hit), 'seg' => 'strike', 'keep' => $t('KEEP_TEXT'),
                 'ranges' => [[$abs, \strlen($hit), '']], 'show' => [[$abs, \strlen($hit), 'badge', trim($hit)]]]);
         }
 
@@ -506,13 +608,60 @@ class CleanModel extends BaseDatabaseModel
             if (isset($bold[$i + 1])) {
                 $inner = substr($text, $bold[$i] - $base + 2, $bold[$i + 1] - $bold[$i] - 2);
                 $add(['type' => 'ai', 'colour' => 'y', 'label' => '**', 'info' => $t('AI_BOLD'), 'detail' => '**' . $inner . '**',
+                    'seg' => [['**', 1], [$inner, 0], ['**', 1]], 'keep' => $t('KEEP_BOLD'),
                     'ranges' => [[$bold[$i], 2, '<strong>'], [$bold[$i + 1], 2, '</strong>']],
                     'show' => [[$bold[$i], 2, 'badge', '**'], [$bold[$i + 1], 2, 'badge', '**']]]);
             } else {
-                $add(['type' => 'ai', 'colour' => 'y', 'label' => '**', 'info' => $t('AI'), 'detail' => '**',
+                $add(['type' => 'ai', 'colour' => 'y', 'label' => '**', 'info' => $t('AI'), 'detail' => '**', 'seg' => 'strike', 'keep' => $t('KEEP_TEXT'),
                     'ranges' => [[$bold[$i], 2, '']], 'show' => [[$bold[$i], 2, 'badge', '**']]]);
             }
         }
+    }
+
+    /**
+     * What a repair removes from a piece of code, as [text, removed] parts (word by word).
+     */
+    private function diff(string $before, string $after): array
+    {
+        $a = preg_split('/(\s+|(?<==)|(?=>)|(?=\/>))/', $before, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+        $b = preg_split('/(\s+|(?<==)|(?=>)|(?=\/>))/', $after, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+
+        if (\count($a) * \count($b) > 40000) {
+            return [[$before, 1]];
+        }
+
+        // Longest common subsequence of the words.
+        $n = \count($a);
+        $m = \count($b);
+        $l = array_fill(0, $n + 1, array_fill(0, $m + 1, 0));
+        for ($i = $n - 1; $i >= 0; $i--) {
+            for ($j = $m - 1; $j >= 0; $j--) {
+                $l[$i][$j] = $a[$i] === $b[$j] ? $l[$i + 1][$j + 1] + 1 : max($l[$i + 1][$j], $l[$i][$j + 1]);
+            }
+        }
+
+        $out = [];
+        $push = static function (string $text, int $removed) use (&$out): void {
+            if ($out && $out[\count($out) - 1][1] === $removed) {
+                $out[\count($out) - 1][0] .= $text;
+            } else {
+                $out[] = [$text, $removed];
+            }
+        };
+        for ($i = 0, $j = 0; $i < $n;) {
+            if ($j < $m && $a[$i] === $b[$j]) {
+                $push($a[$i], 0);
+                $i++;
+                $j++;
+            } elseif ($j < $m && $l[$i][$j + 1] >= $l[$i + 1][$j]) {
+                $j++;
+            } else {
+                $push($a[$i], 1);
+                $i++;
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -532,8 +681,10 @@ class CleanModel extends BaseDatabaseModel
     /**
      * The findings for the overview after a change: clean HTML and <meta> tags in the text.
      */
-    private function state(string $html): array
+    private function state(int $id, string $html): array
     {
+        $html = $this->countingText($html, $this->ignored($id));
+
         return ['issues' => OverviewModel::htmlIssues($html), 'metaInText' => OverviewModel::metaTags($html)];
     }
 

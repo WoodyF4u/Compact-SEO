@@ -157,6 +157,10 @@ class SeoController extends BaseController
                 return $model->fixOne($id, $this->input->post->getInt('finding', -1), $this->input->post->getAlnum('hash', ''), $this->input->post->getBool('first', false));
             }
 
+            if ($mode === 'ignore') {
+                return $model->ignoreOne($id, $this->input->post->getInt('finding', -1), $this->input->post->getAlnum('hash', ''), $this->input->post->getBool('on', true));
+            }
+
             if ($mode === 'show') {
                 return $model->show($id);
             }

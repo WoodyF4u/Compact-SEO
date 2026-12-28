@@ -219,8 +219,8 @@ class OverviewModel extends BaseDatabaseModel
                 'showTitleSet' => (string) $attribs->get('show_title', ''),
                 'globalTitle' => (int) ComponentHelper::getParams('com_content')->get('show_title', 1),
                 'textH1'      => $heading['textH1'],
-                'metaInText'  => $this->metaInText($text),
-                'htmlIssues'  => self::htmlIssues($text),
+                'metaInText'  => $this->metaInText($counted = $this->countedText((int) $row->id, $text)),
+                'htmlIssues'  => self::htmlIssues($counted),
                 'menuItemId'  => $menuByArticle[(int) $row->id] ?? 0,
                 'checkedOut'  => (int) $row->checked_out,
                 'editUrl'     => 'index.php?option=com_content&task=article.edit&id=' . (int) $row->id,
@@ -477,6 +477,35 @@ class OverviewModel extends BaseDatabaseModel
      *
      * @return  array  code => number found; only codes that were found
      */
+    /** @var array|null  Fingerprints of ignored "Clean HTML" findings, per article id. */
+    private ?array $htmlIgnores = null;
+
+    /**
+     * The article text as Clean HTML counts it: findings the user ignored one by one are left out.
+     */
+    private function countedText(int $id, string $html): string
+    {
+        if ($this->htmlIgnores === null) {
+            $this->htmlIgnores = [];
+            $ignore = Factory::getApplication()->bootComponent('com_compactseo')->getMVCFactory()
+                ->createModel('Ignore', 'Administrator', ['ignore_request' => true]);
+
+            foreach ($ignore->getKeys() as $key) {
+                if (preg_match('#^article\|(\d+)\|html:([0-9a-f]+)$#', $key, $m)) {
+                    $this->htmlIgnores[(int) $m[1]][$m[2]] = true;
+                }
+            }
+        }
+
+        if (empty($this->htmlIgnores[$id])) {
+            return $html;
+        }
+
+        return Factory::getApplication()->bootComponent('com_compactseo')->getMVCFactory()
+            ->createModel('Clean', 'Administrator', ['ignore_request' => true])
+            ->countingText($html, $this->htmlIgnores[$id]);
+    }
+
     public static function htmlIssues(string $html): array
     {
         $found = [];
