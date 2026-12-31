@@ -215,7 +215,8 @@
       return { text: item.fallbackH1, extra: [issue('info', T('H1_FROM_ARTICLE'))], from: 'article' };
     }
     if (item.fallbackSource === 'articletext') {
-      return { text: item.fallbackH1, extra: [issue('info', item.fallbackH1 ? T('H1_FROM_ARTICLE_TEXT') : T('H1_TEXT_NONE'))], from: 'article' };
+      const key = !item.fallbackH1 ? 'H1_NONE_AT_ARTICLE' : item.fallbackHidden ? 'H1_FROM_ARTICLE_HIDDEN' : 'H1_TEXT_AT_ARTICLE';
+      return { text: item.fallbackH1, extra: [issue('info', T(key))], from: 'article', textH1: !!item.fallbackH1 && !item.fallbackHidden };
     }
     if (item.fallbackSource === 'category') {
       return { text: item.fallbackH1, extra: [issue('info', T('H1_FROM_CATEGORY'))], from: 'category' };
@@ -251,16 +252,35 @@
    * Title hidden: the title line is the article title only, the checks are about the H1 in the text.
    */
   function articleTextH1Check(item, value) {
-    const n = len(item.textH1 || '');
     const issues = [];
     if (!value) issues.push(issue('error', T('EMPTY')));
-    if (!item.textH1) issues.push(issue('warn', T('H1_TEXT_NONE')));
-    else {
-      issues.push(issue('info', T('H1_TEXT_IS', item.textH1)));
-      if (n > R.h1Max) issues.push(issue('warn', T('H1_TEXT_LONG', n - R.h1Max)));
+    const own = ownMenu(item);
+    // The invisible H1 of the button below the editor: put in the text on purpose, that is fine.
+    if (item.textH1 && item.textH1Hidden) {
+      const n = len(item.textH1);
+      issues.push(issue('info', T('H1_TEXT_HIDDEN', item.textH1)));
+      if (n > R.h1Max) issues.push(issue('warn', T('H1_TEXT_HIDDEN_LONG', n - R.h1Max)));
+      return { count: n, max: R.h1Max, soft: true, issues: issues.concat(articleH1Extra(item)) };
     }
-    issues.push(issue('info', T('H1_TEXT_FIELD')));
-    return { count: n, max: R.h1Max, soft: true, issues: issues.concat(articleH1Extra(item)) };
+    // "Show Title" off for the whole site: the Heading 1 in the text is the chosen way there. One is fine
+    // (a tip, the counter is about that heading); too long or more than one is still a warning.
+    if (item.textH1 && Number(item.globalTitle) === 0) {
+      const n = len(item.textH1);
+      issues.push(issue('info', T('H1_TEXT_SITE', item.textH1)));
+      if (n > R.h1Max) issues.push(issue('warn', T('H1_TEXT_LONG', n - R.h1Max)));
+      return { count: n, max: R.h1Max, soft: true, issues: issues.concat(articleH1Extra(item)) };
+    }
+    // A visible Heading 1 in the text, or none at all. The H1 belongs to the article title: the
+    // counter is about the title, because that is what becomes the H1.
+    if (item.textH1) issues.push(issue('warn', T('H1_TEXT_MOVE', item.textH1)));
+    else issues.push(issue('warn', T('H1_TEXT_NONE')));
+    issues.push(issue('info', own ? T('H1_STEP_TITLE_MENU', own.id) : T('H1_STEP_TITLE')));
+    if (own) issues.push(issue('info', T('H1_STEP_SHOW_MENU', own.id)));
+    if (item.textH1) issues.push(issue('info', T('H1_STEP_H2', own ? 3 : 2)));
+    issues.push(issue('info', T('H1_STEP_HIDDEN')));
+    const extraH1 = Math.max(0, item.h1InText - 1);
+    if (extraH1 > 0) issues.push(issue('warn', T('H1_IN_TEXT', extraH1)));
+    return { count: len(value), max: R.h1Max, soft: true, issues };
   }
 
   /** <meta> tags pasted into the article text, for example a second description. */
@@ -761,7 +781,7 @@
   function comparePage(r, issues, expected, known, invisible) {
     if (r.skip) return [...issues, issue('info', T('PAGE_SKIPPED', r.skip))];
 
-    const guesses = ['H1_FROM_ARTICLE', 'H1_FROM_CATEGORY', 'H1_FROM_ARTICLE_TEXT', 'H1_UNKNOWN'].map((k) => T(k));
+    const guesses = ['H1_FROM_ARTICLE', 'H1_FROM_CATEGORY', 'H1_FROM_ARTICLE_TEXT', 'H1_FROM_ARTICLE_HIDDEN', 'H1_UNKNOWN'].map((k) => T(k));
     const rest = issues.filter((x) => !guesses.includes(x.text));
     const plain = (s) => norm(s).replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"');
     const want = plain(expected);
@@ -1304,7 +1324,7 @@
     const own = ownMenu(item);
     const now = own ? '' : isHiddenH1('articles', item) ? 'hidden' : item.showTitleSet;
     const option = (value, text) => `<option value="${value}" ${now === value ? 'selected' : ''}>${esc(text)}</option>`;
-    const tip = own ? T('SHOW_TITLE_MENU', own.id) : T('SHOW_TITLE');
+    const tip = own ? T('SHOW_TITLE_MENU', own.id) : T('SHOW_TITLE_SELECT');
     return `
       <select class="form-select form-select-sm cs-show" aria-label="${esc(tip)}" title="${esc(tip)}" ${own ? 'disabled' : ''}>
         ${own ? option('', T('VIA_MENU', own.id)) : `${option('', T('SHOW_GLOBAL', Number(item.globalTitle) === 1 ? T('SHOW') : T('HIDE')))}
@@ -1628,7 +1648,9 @@
         if (viaArticle) {
           const over = res.count - R.h1Max;
           res.issues = [...h.extra];
-          if (!String(h.text || '').trim()) res.issues.push(issue('info', T('H1_NONE_AT_ARTICLE')));
+          // A Heading 1 in the text has to become a Heading 2 anyway: its length does not matter.
+          if (it.fallbackSource === 'articletext') { /* note is in h.extra */ }
+          else if (!String(h.text || '').trim()) res.issues.push(issue('info', T('H1_NONE_AT_ARTICLE')));
           else if (over > 0) res.issues.push(issue('info', T('H1_LONG_AT_ARTICLE', over)));
           res.soft = true;
         }

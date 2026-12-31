@@ -97,6 +97,7 @@ class OverviewModel extends BaseDatabaseModel
             // What becomes the H1 when the page heading is not shown (mirrors Cassiopeia / core layouts).
             $fallbackH1     = null;
             $fallbackSource = 'none';
+            $fallbackHidden = false;
 
             if ($option === 'com_content' && $view === 'article') {
                 $fallbackH1     = $articleTitles[(int) ($q['id'] ?? 0)] ?? '';
@@ -104,9 +105,10 @@ class OverviewModel extends BaseDatabaseModel
                 $articleRow     = $articleRowsById[(int) ($q['id'] ?? 0)] ?? null;
 
                 // "Show Title" off: the first H1 in the article text is the heading of the page.
-                if ($articleRow && !$this->articleHeading($articleRow, $params)['showTitle']) {
-                    $fallbackH1     = $this->articleHeading($articleRow, $params)['textH1'];
+                if ($articleRow && !($heading = $this->articleHeading($articleRow, $params))['showTitle']) {
+                    $fallbackH1     = $heading['textH1'];
                     $fallbackSource = 'articletext';
+                    $fallbackHidden = $heading['textH1Hidden'];
                 }
             } elseif ($option === 'com_content' && $view === 'category') {
                 $showCat = $params->get('show_category_title', '');
@@ -140,6 +142,7 @@ class OverviewModel extends BaseDatabaseModel
                 'pageHeading'    => (string) $params->get('page_heading', ''),
                 'fallbackH1'     => $fallbackH1,
                 'fallbackSource' => $fallbackSource,
+                'fallbackHidden' => $fallbackHidden,
                 'articleTitle'   => $option === 'com_content' && $view === 'article' ? ($articleTitles[(int) ($q['id'] ?? 0)] ?? '') : '',
                 'checkedOut'     => (int) $row->checked_out,
                 'editUrl'        => 'index.php?option=com_menus&task=item.edit&id=' . (int) $row->id,
@@ -219,6 +222,7 @@ class OverviewModel extends BaseDatabaseModel
                 'showTitleSet' => (string) $attribs->get('show_title', ''),
                 'globalTitle' => (int) ComponentHelper::getParams('com_content')->get('show_title', 1),
                 'textH1'      => $heading['textH1'],
+                'textH1Hidden' => $heading['textH1Hidden'],
                 'metaInText'  => $this->metaInText($counted = $this->countedText((int) $row->id, $text)),
                 'htmlIssues'  => self::htmlIssues($counted),
                 'menuItemId'  => $menuByArticle[(int) $row->id] ?? 0,
@@ -405,7 +409,7 @@ class OverviewModel extends BaseDatabaseModel
      * Is the article title shown (as the H1) and what is the first H1 in the text?
      * Like com_content: global setting, then the article; on the article's own menu item that menu item wins.
      *
-     * @return  array{showTitle: bool, textH1: string, h1InText: int}
+     * @return  array{showTitle: bool, textH1: string, h1InText: int, textH1Hidden: bool}
      */
     private function articleHeading(object $row, ?Registry $menuParams): array
     {
@@ -430,7 +434,10 @@ class OverviewModel extends BaseDatabaseModel
             $first = trim(str_replace("\u{00A0}", ' ', $first));
         }
 
-        return ['showTitle' => $show === 1, 'textH1' => $first, 'h1InText' => $count];
+        // The invisible H1 of the editor button: <h1 class="visually-hidden">, put there on purpose.
+        $hidden = (bool) preg_match('#^<h1\b[^>]*\bclass\s*=\s*"[^"]*\bvisually-hidden\b#i', $m[0] ?? '');
+
+        return ['showTitle' => $show === 1, 'textH1' => $first, 'h1InText' => $count, 'textH1Hidden' => $hidden];
     }
 
     /**
