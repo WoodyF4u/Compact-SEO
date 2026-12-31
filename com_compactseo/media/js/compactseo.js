@@ -372,6 +372,7 @@
           <div class="cs-modal-side">
             <p class="cs-modal-intro">${esc(T('SHOW_INTRO'))}</p>
             <div class="cs-modal-msg" aria-live="polite"></div>
+            <div class="cs-modal-left" hidden></div>
             <ol class="cs-find-list"></ol>
           </div>
         </div>
@@ -423,7 +424,19 @@
         <base href="${base}"><style>${SHOW_CSS}</style></head><body>${view.html || ''}</body></html>`;
       list.innerHTML = (f.length ? f.map(row).join('') : `<li class="cs-find-none">${esc(T('HTML_CLEAN'))}</li>`)
         + (ign.length ? `<li class="cs-find-sep">${esc(T('SHOW_IGNORED', ign.length))}</li>${ign.map(row).join('')}` : '');
-      back.querySelector('.cs-modal-count').textContent = T('SHOW_COUNT', f.length);
+      const by = (c) => f.filter((x) => x.colour === c).length;
+      const [y, r, b] = [by('y'), by('r'), by('b')];
+      back.querySelector('.cs-modal-count').textContent = f.length ? T('SHOW_COUNT_SPLIT', y, r, b) : T('SHOW_COUNT', 0);
+      // The yellow points are done, but red or blue ones are left: say what they mean before closing.
+      const left = back.querySelector('.cs-modal-left');
+      left.hidden = !(y === 0 && (r || b));
+      if (!left.hidden) {
+        const first = f.find((x) => x.colour === 'r') || f.find((x) => x.colour === 'b');
+        left.innerHTML = `<p class="mb-1"><strong>${esc(T('SHOW_LEFT_HEAD'))}</strong></p>
+          ${r ? `<p class="mb-1"><span class="cs-dot cs-dot-r"></span>${esc(T('SHOW_LEFT_RED', r))}</p>` : ''}
+          ${b ? `<p class="mb-1"><span class="cs-dot cs-dot-b"></span>${esc(T('SHOW_LEFT_BLUE', b))}</p>` : ''}
+          <button type="button" class="btn btn-sm btn-primary cs-left-first" data-n="${first.id}">${esc(T('SHOW_LEFT_GO'))}</button>`;
+      }
       back.querySelector('.cs-modal-all').hidden = !f.some((x) => x.colour === 'y');
       back.querySelector('.cs-modal-undo').hidden = !changed;
     };
@@ -496,6 +509,8 @@
       const row = e.target.closest('.cs-find');
       if (e.target === back || e.target.closest('.cs-modal-x')) { close(); return; }
       if (e.target.closest('.cs-find-goto') && row) { select(Number(row.dataset.n), false); return; }
+      const firstLeft = e.target.closest('.cs-left-first');
+      if (firstLeft) { select(Number(firstLeft.dataset.n), true); return; }
       const ign = e.target.closest('.cs-find-ignore');
       if (ign && row) {
         const on = ign.dataset.on === '1';
