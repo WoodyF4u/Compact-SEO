@@ -53,6 +53,7 @@ final class SaveGuard
 
         $names = [];
         $set   = [];
+        $quiet = [];
 
         foreach ($this->before as $column => $old) {
             if (\in_array($column, self::OWN, true) || \in_array($column, $allowed, true)) {
@@ -72,10 +73,31 @@ final class SaveGuard
                 continue;
             }
 
-            $lost = [];
+            $lost    = [];
+            $dropped = [];
 
             foreach (array_keys($oldJson + $newJson) as $key) {
-                if (!\in_array($column . '.' . $key, $allowed, true) && $this->plain($oldJson[$key] ?? '') !== $this->plain($newJson[$key] ?? '')) {
+                if (\in_array($column . '.' . $key, $allowed, true)) {
+                    continue;
+                }
+
+                $inOld = \array_key_exists($key, $oldJson);
+                $inNew = \array_key_exists($key, $newJson);
+
+                // A setting Joomla's form does not know (left by another or a removed extension, such
+                // as "metatitle"): Joomla drops it on every save. Put it back quietly; that is no
+                // change by the user and no reason to refuse the save.
+                if ($inOld && !$inNew) {
+                    $dropped[$key] = $oldJson[$key];
+                    continue;
+                }
+
+                // A new setting with its default value, added by Joomla or an extension: fine.
+                if (!$inOld && $inNew) {
+                    continue;
+                }
+
+                if ($this->plain($oldJson[$key]) !== $this->plain($newJson[$key])) {
                     $lost[] = (string) $key;
                 }
             }
@@ -83,7 +105,14 @@ final class SaveGuard
             if ($lost) {
                 array_push($names, ...$lost);
                 $set[$column] = $old;
+            } elseif ($dropped) {
+                $quiet[$column] = json_encode($newJson + $dropped);
             }
+        }
+
+        if ($quiet && !$set) {
+            $row = (object) (['id' => $this->id] + $quiet);
+            $this->db->updateObject($this->table, $row, 'id', true);
         }
 
         if ($set) {
@@ -96,7 +125,7 @@ final class SaveGuard
                 }
             }
 
-            $row = (object) (['id' => $this->id] + $set);
+            $row = (object) (['id' => $this->id] + $set + $quiet);
             $this->db->updateObject($this->table, $row, 'id', true);
         }
 

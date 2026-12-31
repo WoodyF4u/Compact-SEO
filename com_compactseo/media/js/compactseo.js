@@ -1015,15 +1015,17 @@
       return cutWords(source.replace(/\s+[|–-]\s+[^|–-]+$/, '') || source, R.h1Max);
     }
     if (kind === 'alias') {
-      const words = slug(field('title') || item.title).split('-')
-        .filter((w) => w && !R.stopwords.includes(w) && !/^(19|20)\d{2}$/.test(w));
-      let out = '';
-      for (const w of words) {
-        const next = out ? `${out}-${w}` : w;
-        if (len(next) > R.aliasMax) break;
-        out = next;
+      const words = [...new Set(slug(field('title') || item.title).split('-')
+        .filter((w) => w && !R.stopwords.includes(w) && !/^(19|20)\d{2}$/.test(w)))];
+      // Too long: leave out the shortest words first (they carry the least meaning), keeping the
+      // order, instead of cutting the title off halfway a sentence.
+      while (words.length > 1 && len(words.join('-')) > R.aliasMax) {
+        let at = words.length - 1;
+        words.forEach((w, i) => { if (len(w) < len(words[at]) || (len(w) === len(words[at]) && i > at)) at = i; });
+        words.splice(at, 1);
       }
-      return out || slug(item.title).slice(0, R.aliasMax).replace(/-+$/, '');
+      const out = words.join('-');
+      return len(out) <= R.aliasMax ? out : out.slice(0, R.aliasMax).replace(/-[^-]*$/, '') || out.slice(0, R.aliasMax);
     }
     return '';
   }
@@ -1268,7 +1270,7 @@
           ${lineHtml({ field: 'alias', label: T('ALIAS'), value: item.alias, afterControl: item.home ? '' : tools(proposalButton('alias'), '') })}
           ${lineHtml({ field: 'h1', label: 'H1', value: item.pageHeading, placeholder: item.pageTitle || item.title, extraControl: showSelect, afterControl: tools(proposalButton('h1'), 'AI_H1_TITLE')
             + (item.component === 'com_content' && item.view === 'article' && item.targetId
-              ? `<button type="button" class="btn btn-sm btn-outline-primary cs-goto-article" data-id="${item.targetId}" hidden title="${esc(T('GOTO_ARTICLE_TITLE'))}">${esc(T('GOTO_ARTICLE', item.targetId))}</button>` : '') })}
+              ? `<a class="btn btn-sm btn-outline-primary cs-goto-article" href="${esc(ADMIN)}index.php?option=com_content&amp;task=article.edit&amp;id=${Number(item.targetId)}" target="_blank" rel="noopener" hidden title="${esc(T('GOTO_ARTICLE_TITLE'))}"><span class="icon-edit" aria-hidden="true"></span> ${esc(T('GOTO_ARTICLE', item.targetId))}</a>` : '') })}
         </div>
       </div>`;
   }
@@ -1538,7 +1540,18 @@
         res = checkDesc(tab, it, value);
         if (tab === 'articles') res.issues = res.issues.concat(metaTextIssues(it));
       }
-      else if (field === 'alias') res = checkAlias(value);
+      else if (field === 'alias') {
+        res = checkAlias(value);
+        // An article with its own menu item: the web address uses the menu item's alias, so the
+        // length of this one does not matter. Wrong characters still do (Joomla needs a valid alias).
+        const own = tab === 'articles' ? ownMenu(it) : null;
+        if (own) {
+          res.issues = res.issues.filter((x) => x.level === 'error');
+          res.issues.push(issue('info', T('ALIAS_OWN_MENU', own.id, own.alias || '')));
+          res.soft = true;
+          res.neutral = true;
+        }
+      }
       else if (field === 'title') {
         const select = line.querySelector('.cs-show');
         const menu = ownMenu(it);
@@ -1619,7 +1632,7 @@
     const level = worst(res.issues);
     const counter = line.querySelector('.cs-counter');
     counter.textContent = `${res.count}/${res.max}`;
-    counter.className = `cs-counter ${res.count > res.max ? (res.soft ? 'text-warning' : 'text-danger') : (res.min && res.count < res.min ? 'text-warning' : textNote ? '' : 'text-success')}`;
+    counter.className = `cs-counter ${res.neutral ? '' : res.count > res.max ? (res.soft ? 'text-warning' : 'text-danger') : (res.min && res.count < res.min ? 'text-warning' : textNote ? '' : 'text-success')}`;
     counter.title = res.min ? T('RANGE', res.min, res.max) : T('MAX', res.max);
     if (res.count >= res.max && res.count > 0) counter.classList.add('cs-full');
 
@@ -3099,8 +3112,6 @@
     root.addEventListener('click', (ev) => {
       const goto = ev.target.closest('.cs-goto-menu');
       if (goto) { gotoMenuItem(Number(goto.dataset.id)); return; }
-      const gotoArt = ev.target.closest('.cs-goto-article');
-      if (gotoArt) { gotoMenuItem(Number(gotoArt.dataset.id), 'articles'); return; }
       const bulk = ev.target.closest('.cs-menu-bulk');
       if (bulk) {
         const confirmBox = bulk.querySelector('.cs-menu-bulk-confirm');
