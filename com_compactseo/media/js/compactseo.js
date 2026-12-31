@@ -201,7 +201,10 @@
 
   function menuH1(item, show, heading) {
     if (show === 'hidden') {
-      return { text: heading || item.articleTitle || item.pageTitle || item.title, extra: [issue('warn', T('H1_INVISIBLE_OLD'))], from: 'hidden' };
+      // Pages of other extensions (a booking calendar, a form) have no article to put the H1 in:
+      // there the invisible H1 from Compact SEO is the right way, not an old one.
+      const old = item.component === 'com_content';
+      return { text: heading || item.articleTitle || item.pageTitle || item.title, extra: [issue(old ? 'warn' : 'info', T(old ? 'H1_INVISIBLE_OLD' : 'H1_INVISIBLE_COMPONENT'))], from: 'hidden' };
     }
     const on = show === '' ? Number(item.globalHeading) === 1 : show === '1';
 
@@ -904,27 +907,29 @@
   }
 
   /** Open the Menu items tab at one menu item (all filters off so it is surely visible) and highlight it. */
-  function gotoMenuItem(id) {
-    document.querySelector('#compactseo button[role="tab"][aria-controls="menu"]')?.click();
-    state.filters.menu = 'all';
-    state.menu = '';
-    localStorage.setItem('compactseo.menu', '');
+  function gotoMenuItem(id, tab = 'menu') {
+    document.querySelector(`#compactseo button[role="tab"][aria-controls="${tab}"]`)?.click();
+    state.filters[tab] = 'all';
+    if (tab === 'menu') {
+      state.menu = '';
+      localStorage.setItem('compactseo.menu', '');
+      const sel = document.getElementById('cs-menu-filter');
+      if (sel) sel.value = '';
+    }
     // Only for now: the remembered choice stays as it was.
-    pub.menu = 'all';
-    const sel = document.getElementById('cs-menu-filter');
-    if (sel) sel.value = '';
+    pub[tab] = 'all';
     if (state.search) {
       state.search = '';
       const search = document.getElementById('cs-search');
       if (search) search.value = '';
       PAGE_TABS.forEach((tab) => applyFilter(tab));
     }
-    const cards = [...document.querySelectorAll('[data-list="menu"] .cs-item')];
+    const cards = [...document.querySelectorAll(`[data-list="${tab}"] .cs-item`)];
     const index = cards.findIndex((c) => Number(c.dataset.id) === id);
     if (index < 0) return;
-    const per = limit.menu || cards.length || 1;
-    page.menu = Math.floor(index / per) + 1;
-    applyFilter('menu');
+    const per = limit[tab] || cards.length || 1;
+    page[tab] = Math.floor(index / per) + 1;
+    applyFilter(tab);
     const card = cards[index];
     card.scrollIntoView({ behavior: 'smooth', block: 'center' });
     card.classList.add('cs-highlight');
@@ -1248,6 +1253,7 @@
         <div class="card-header cs-head">
           <span class="cs-item-state"></span>
           <strong>${esc(item.title)}</strong>
+          ${badge(T('ID', item.id), 'cs-badge-id')}
           ${item.home ? badge(T('HOME'), 'cs-badge-info') : ''}
           ${badge(item.menu)}
           ${badge(`${item.component}${item.view ? ` › ${item.view}` : ''}`)}
@@ -1260,7 +1266,9 @@
           ${lineHtml({ field: 'page_title', label: T('PAGE_TITLE'), value: item.pageTitle, placeholder: item.title, afterControl: tools(proposalButton('title'), 'AI_TITLE') })}
           ${lineHtml({ field: 'meta_description', label: T('META_DESC'), value: item.metaDesc, textarea: true, afterControl: tools(proposeButton(item), 'AI_TITLE') })}
           ${lineHtml({ field: 'alias', label: T('ALIAS'), value: item.alias, afterControl: item.home ? '' : tools(proposalButton('alias'), '') })}
-          ${lineHtml({ field: 'h1', label: 'H1', value: item.pageHeading, placeholder: item.pageTitle || item.title, extraControl: showSelect, afterControl: tools(proposalButton('h1'), 'AI_H1_TITLE') })}
+          ${lineHtml({ field: 'h1', label: 'H1', value: item.pageHeading, placeholder: item.pageTitle || item.title, extraControl: showSelect, afterControl: tools(proposalButton('h1'), 'AI_H1_TITLE')
+            + (item.component === 'com_content' && item.view === 'article' && item.targetId
+              ? `<button type="button" class="btn btn-sm btn-outline-primary cs-goto-article" data-id="${item.targetId}" hidden title="${esc(T('GOTO_ARTICLE_TITLE'))}">${esc(T('GOTO_ARTICLE', item.targetId))}</button>` : '') })}
         </div>
       </div>`;
   }
@@ -1284,6 +1292,7 @@
         <div class="card-header cs-head">
           <span class="cs-item-state"></span>
           <strong>${esc(item.title)}</strong>
+          ${badge(T('ID', item.id), 'cs-badge-id')}
           ${badge(item.category || '')}
           ${stateBadge(item.state)}
           ${/noindex/.test(item.robots) ? badge('noindex', 'cs-badge-dark') : ''}
@@ -1566,6 +1575,22 @@
         else input.placeholder = it.pageTitle || it.title;
         res = h1Check(h.text, h.extra);
         res.count = len(h.text);
+        // The H1 comes from the linked article: it can only be changed there, and the article itself
+        // already warns. Here it is a note with a button to that article, not a second warning.
+        const viaArticle = h.from === 'article' && it.component === 'com_content' && it.view === 'article' && lists.articles.some((a) => a.id === it.targetId);
+        const gotoArticle = line.querySelector('.cs-goto-article');
+        if (gotoArticle) {
+          gotoArticle.hidden = !viaArticle;
+          // Disabled anyway here: make room for the button to the article.
+          line.querySelectorAll('.cs-proposal, .cs-ai, .cs-ai-reset').forEach((el) => { el.hidden = viaArticle; });
+        }
+        if (viaArticle) {
+          const over = res.count - R.h1Max;
+          res.issues = [...h.extra];
+          if (!String(h.text || '').trim()) res.issues.push(issue('info', T('H1_NONE_AT_ARTICLE')));
+          else if (over > 0) res.issues.push(issue('info', T('H1_LONG_AT_ARTICLE', over)));
+          res.soft = true;
+        }
         if (!line.classList.contains('cs-dirty')) {
           const done = h.from === 'hidden' ? oldH1Done(it) : '';
           // An overview may well have another H1 than the category title: one good H1 is enough.
@@ -3074,6 +3099,8 @@
     root.addEventListener('click', (ev) => {
       const goto = ev.target.closest('.cs-goto-menu');
       if (goto) { gotoMenuItem(Number(goto.dataset.id)); return; }
+      const gotoArt = ev.target.closest('.cs-goto-article');
+      if (gotoArt) { gotoMenuItem(Number(gotoArt.dataset.id), 'articles'); return; }
       const bulk = ev.target.closest('.cs-menu-bulk');
       if (bulk) {
         const confirmBox = bulk.querySelector('.cs-menu-bulk-confirm');
