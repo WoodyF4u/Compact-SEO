@@ -362,6 +362,7 @@
 
     let changed = false;
     let selected = -1;
+    let leftSeen = false;
     const back = document.createElement('div');
     back.className = 'cs-modal-back';
     back.innerHTML = `<div class="cs-modal cs-modal-wide" role="dialog" aria-modal="true" aria-labelledby="cs-modal-h">
@@ -429,12 +430,14 @@
       back.querySelector('.cs-modal-count').textContent = f.length ? T('SHOW_COUNT_SPLIT', y, r, b) : T('SHOW_COUNT', 0);
       // The yellow points are done, but red or blue ones are left: say what they mean before closing.
       const left = back.querySelector('.cs-modal-left');
-      left.hidden = !(y === 0 && (r || b));
+      // Once "Go to the first point" was used, the box has done its job: the list itself remains.
+      left.hidden = leftSeen || !(y === 0 && (r || b));
+      left.classList.toggle('cs-modal-left-b', !r);
       if (!left.hidden) {
         const first = f.find((x) => x.colour === 'r') || f.find((x) => x.colour === 'b');
         left.innerHTML = `<p class="mb-1"><strong>${esc(T('SHOW_LEFT_HEAD'))}</strong></p>
-          ${r ? `<p class="mb-1"><span class="cs-dot cs-dot-r"></span>${esc(T('SHOW_LEFT_RED', r))}</p>` : ''}
-          ${b ? `<p class="mb-1"><span class="cs-dot cs-dot-b"></span>${esc(T('SHOW_LEFT_BLUE', b))}</p>` : ''}
+          ${r ? `<p class="mb-1"><span class="cs-dot cs-dot-r"></span>${esc(T(r === 1 ? 'SHOW_LEFT_RED_1' : 'SHOW_LEFT_RED', r))}</p>` : ''}
+          ${b ? `<p class="mb-1"><span class="cs-dot cs-dot-b"></span>${esc(T(b === 1 ? 'SHOW_LEFT_BLUE_1' : 'SHOW_LEFT_BLUE', b))}</p>` : ''}
           <button type="button" class="btn btn-sm btn-primary cs-left-first" data-n="${first.id}">${esc(T('SHOW_LEFT_GO'))}</button>`;
       }
       back.querySelector('.cs-modal-all').hidden = !f.some((x) => x.colour === 'y');
@@ -510,7 +513,12 @@
       if (e.target === back || e.target.closest('.cs-modal-x')) { close(); return; }
       if (e.target.closest('.cs-find-goto') && row) { select(Number(row.dataset.n), false); return; }
       const firstLeft = e.target.closest('.cs-left-first');
-      if (firstLeft) { select(Number(firstLeft.dataset.n), true); return; }
+      if (firstLeft) {
+        leftSeen = true;
+        back.querySelector('.cs-modal-left').hidden = true;
+        select(Number(firstLeft.dataset.n), true);
+        return;
+      }
       const ign = e.target.closest('.cs-find-ignore');
       if (ign && row) {
         const on = ign.dataset.on === '1';
