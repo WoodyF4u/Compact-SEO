@@ -259,6 +259,7 @@
       issues.push(issue('info', T('H1_TEXT_IS', item.textH1)));
       if (n > R.h1Max) issues.push(issue('warn', T('H1_TEXT_LONG', n - R.h1Max)));
     }
+    issues.push(issue('info', T('H1_TEXT_FIELD')));
     return { count: n, max: R.h1Max, soft: true, issues: issues.concat(articleH1Extra(item)) };
   }
 
@@ -1329,7 +1330,8 @@
           ${lineHtml({ field: 'page_title', label: T('PAGE_TITLE'), value: item.pageTitle, placeholder: item.title, afterControl: tools(proposalButton('title'), 'AI_TITLE') })}
           ${lineHtml({ field: 'meta_description', label: T('META_DESC'), value: item.metaDesc, textarea: true, afterControl: tools(proposeButton(item), 'AI_TITLE') })}
           ${lineHtml({ field: 'alias', label: T('ALIAS'), value: item.alias, afterControl: tools(proposalButton('alias'), '') })}
-          ${lineHtml({ field: 'title', label: T('H1_TITLE'), value: item.title, extraControl: titleSelect(item), afterControl: h1FromText(item) ? '' : tools(proposalButton('h1'), 'AI_H1_TITLE') })}
+          ${lineHtml({ field: 'title', label: T('H1_TITLE'), value: item.title, extraControl: titleSelect(item), afterControl: (h1FromText(item) ? '' : tools(proposalButton('h1'), 'AI_H1_TITLE'))
+            + `<a class="btn btn-sm btn-outline-primary cs-edit-text-h1" href="${esc(ADMIN)}index.php?option=com_content&amp;task=article.edit&amp;id=${Number(item.id)}" target="_blank" rel="noopener" hidden title="${esc(T('EDIT_TEXT_H1_TITLE'))}"><span class="icon-edit" aria-hidden="true"></span> ${esc(T('EDIT_TEXT_H1'))}</a>` })}
           <div class="cs-htmlcheck">
             <span class="cs-label">${esc(T('HTML_LABEL'))} ${helpLink('html-clean')}</span>
             <ul class="cs-html-issues"></ul>
@@ -1594,6 +1596,9 @@
           res = inText ? articleTextH1Check(now, value) : h1Check(value, articleH1Extra(now));
         }
         line.querySelector('.cs-label').textContent = invisible ? T('TITLE_INVISIBLE_LABEL') : inText ? T('TITLE_HIDDEN_LABEL') : T('H1_TITLE');
+        // The H1 is a heading in the text: the way to change it is the article itself.
+        const editText = line.querySelector('.cs-edit-text-h1');
+        if (editText) editText.hidden = !(inText && !invisible);
         // Changed but not saved yet: the page still shows the old heading.
         if (!line.classList.contains('cs-dirty')) res.issues = pageH1Issues(tab, it, res.issues, expected, true, invisible);
       }
